@@ -210,6 +210,14 @@ def active_layout(cfg: dict):
     return target_layout(target) if target else Layout.default()
 
 
+def ttl_load(cfg: dict) -> str | None:
+    """The staging folder Load TTL reads (`ttl_load.py`), or None: no card and
+    no route. Off unless set, because it is the developer's way in for records
+    written outside the forms (2026-11-29)."""
+    path = ((cfg or {}).get("ttl_load") or {}).get("path")
+    return str(Path(path).expanduser()) if path else None
+
+
 def inbox(cfg: dict):
     """The user's drop folder (see :mod:`cwva_dashboard.inbox`), or ``None`` when
     unconfigured — a deployment without one simply offers no ingest picker."""

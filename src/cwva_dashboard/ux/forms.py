@@ -1079,6 +1079,15 @@ so editing the model changes what this form says.</div>
 </main>{_REFRESH_SCRIPT}{_DATE_FORMAT_SCRIPT}{notes_script}{guard}{chooser_script}</body></html>"""
 
 
+def _deletes_list(paths) -> str:
+    """Every file this distribution removes from the collection, by name."""
+    if not paths:
+        return ""
+    items = "".join(f'<li class="mono">{_esc(p)}</li>' for p in paths)
+    return ('<div class="err" style="margin-top:.6rem">Deletes from the collection '
+            f'({len(paths)}):<ul class="files">{items}</ul></div>')
+
+
 def render_review_page(
     *,
     preview: Mapping[str, Any],
@@ -1394,6 +1403,7 @@ def render_review_page(
   <h2 style="margin-top:0;font-size:1rem">Change preview</h2>
   <div class="summary mono">{_esc(preview.get('preview', ''))}</div>
   <div class="note" style="margin-top:.6rem">manifest {_esc(preview.get('manifest', {}))}</div>
+  {_deletes_list(preview.get("deletes") or [])}
 </div>
 <div class="card"><h2 style="margin-top:0;font-size:1rem">Gates</h2>{gates}</div>
 <div class="card">

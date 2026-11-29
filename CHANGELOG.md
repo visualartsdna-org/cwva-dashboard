@@ -2,6 +2,20 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.0.3 (2026-11-29)
+
+Nothing to do beyond the usual upgrade.
+
+**Added**
+
+- **Delete Record**, under Content: find records in the data folder, see every statement elsewhere that still cites or describes them, and delete them as a draft only when there are none. Several can go together. Preview Staged then lists each file the distribution deletes, and Discard puts them back.
+- **Load TTL**, an optional card under Content › Immediate Actions for records written by hand. It checks every `.ttl` file in a staging folder before loading any, copies them into the sandbox as drafts for the usual review, and moves the originals to `loaded/` in the same folder. Off unless `ttl_load.path` is set; see `docs/OPERATIONS.md`.
+
+**Fixed**
+
+- **Preview Staged names the files it deletes.** It gave only a count.
+- `scripts/migrate_dts_vocabulary.py` declares `the:srcEntity` with the range `rdfs:Resource`, as the distributed ontology now does, so rerunning it no longer restores `the:Entity`.
+
 ## 1.0.2 (2026-11-25)
 
 If the dashboard now refuses to start because of `domain`, the message says what to write. If you already made records under that domain, ask for help before changing it.

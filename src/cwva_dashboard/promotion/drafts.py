@@ -162,6 +162,11 @@ class DraftIndex:
         from rdflib.namespace import RDF, RDFS
 
         full = Path(self.qa.root) / d.path
+        if not full.exists():
+            # Deleted (Delete Record): a draft too, and Discard draft brings it back.
+            d.label = f"{Path(d.path).name} (deleted)"
+            d.kinds = ["deleted"]
+            return
         try:
             d.mtime = full.stat().st_mtime
         except OSError:

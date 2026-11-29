@@ -90,6 +90,9 @@ class PendingPromotion:
     gates: list[dict] = field(default_factory=list)
     preview_summary: str = ""
     manifest: dict = field(default_factory=dict)
+    #: The files this promotion deletes from the SOT, BY NAME: a deletion is
+    #: always previewed (law 4), and a count is not a preview.
+    deletes: list = field(default_factory=list)
     # Opaque payload owned by whoever created the promotion — the driver never
     # interprets it. RDF Entry stores the submitted field values and the paths
     # it minted, so "Edit Form" can repopulate and clean up. Keeping it opaque
@@ -105,6 +108,7 @@ class PendingPromotion:
             "gates": self.gates,
             "preview": self.preview_summary,
             "manifest": self.manifest,
+            "deletes": list(self.deletes),
             "fingerprint": self.fingerprint[:12],
         }
 
@@ -265,6 +269,7 @@ class PromotionDriver:
             gates=gates,
             preview_summary=result.preview.summary() if result.preview else "",
             manifest=result.unit.manifest.counts,
+            deletes=sorted(result.unit.manifest.deletes),
             context=dict(context or {}),
         )
         with self._lock:

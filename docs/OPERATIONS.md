@@ -137,6 +137,10 @@ of production — and that window is a deliberate soak that can run for a week.
 | `GET /drafts` | **Drafts** — every record written here and not distributed, by name, with the way back into the editor that made it |
 | `GET /drafts/view?guid=…` | one draft: its triples as written, and its diff against the last distributed version (compared as graphs, never as text) |
 | `POST /drafts/discard` | **destructive** — the chosen drafts (or all of them) go back to their last distributed version, or away if they never had one |
+| `GET /delete` | read-only — finds data-folder records by name, label or identifier | **read-only** |
+| `POST /delete` | `step=check`: read-only, lists every statement elsewhere that cites or describes the chosen records. `step=delete`: only if none, trashes them with `fs.trash` (to `.qa/trash`), as drafts; Discard puts them back, distributing deletes them from the SOT | **deletes from QA** (recoverable), uncommitted |
+| `GET /ttl-load` | read-only — checks every `.ttl` under `ttl_load.path` (`data/`, `tags/`, `model/`, `vocab/`) and lists what each would do; only with `ttl_load` configured | **read-only** |
+| `POST /ttl-load` | copies the checked files into the sandbox as drafts (all or none; refused if the folder changed since the check, or a record already has a draft), then moves the originals to `loaded/<time>/` in the same folder | writes QA, uncommitted; moves files within the staging folder, never deletes |
 | `GET /refresh` | read-only — what a refresh would destroy, then asks |
 | `POST /refresh` | **destructive** — discards work in progress, pulls the SOT into QA, adopts it as the baseline, reloads the ontology and registries |
 | `POST /episode/stage` | **leave it staged** — keep the record as a draft, drop the restore point and the pending token, go to Drafts. Distributes nothing, destroys nothing |

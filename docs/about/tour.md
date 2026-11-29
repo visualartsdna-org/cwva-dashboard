@@ -8,6 +8,7 @@ Where the collection is made. Its first section, **Content Management**, holds t
 
 - **One card per artist profile**, such as a watercolour profile or a Blender profile. A profile is what an artist makes in one medium, and its card opens the entry form for a new work in it, with the fields that medium needs. A red card is a profile with no form yet: open it to choose its fields.
 - **Edit Record** opens any existing work or entity and lets you change its fields, including replacing its image or document under the same name.
+- **Delete Record** removes a record, as a draft for review. It refuses while any other record still cites or describes it, and lists those statements, so nothing is left pointing at a record that is gone. Several records can go together.
 - **Update workOnSite** reads the artist's websites and records which works appear on them.
 - **Annotate Work** attaches concepts from the thesaurus to a work: the paints, papers and techniques used.
 - **Entity** creates a supporting record, such as a written criticism of a work with its markdown document.

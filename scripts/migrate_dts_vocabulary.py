@@ -231,7 +231,7 @@ the:phrase
 the:srcEntity
   rdf:type owl:ObjectProperty ;
   rdfs:domain the:Grounding ;
-  rdfs:range the:Entity ;
+  rdfs:range rdfs:Resource ;
   rdfs:label "source entity" ;
   rdfs:comment "The entity whose document the phrase was read from." ;
 .

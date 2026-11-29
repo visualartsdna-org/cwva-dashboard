@@ -304,6 +304,7 @@ def create_app(
     registry=None,
     promotion_driver=None,
     inbox=None,
+    ttl_load=None,
     sites=None,
     site_fetcher=None,
     domain=None,
@@ -394,6 +395,7 @@ def create_app(
     layout = cfgmod.active_layout(cfg) if cfg else Layout.default()
     # The user's drop folder — the single ingress (see inbox.py).
     inbox_val = inbox if inbox is not None else (cfgmod.inbox(cfg) if cfg else None)
+    ttl_load_val = ttl_load if ttl_load is not None else (cfgmod.ttl_load(cfg) if cfg else None)
 
     _sb = Path(sandbox_root)
     model_dir = _sb / layout.dir("model_ttl")
@@ -504,6 +506,7 @@ def create_app(
     # the dashboard it is supposed to be driving.
     app.state.layout = layout
     app.state.inbox = inbox_val
+    app.state.ttl_load = ttl_load_val
     app.state.domain = domain_val
     app.state.config = cfg
     #: guid -> paths minted by an attempt the user went back to edit. Cleared
@@ -532,6 +535,7 @@ def create_app(
         # artist profile (CE_DESIGN §14), and the pair that creates them.
         # Everything else about the page is still served exactly as authored.
         from .ux.dts_pages import render_dts_card
+        from .ux.ttl_load_page import render_ttl_load_card
         from .ux.forms import (
             render_bootstrap_cards,
             render_drafts_card,
@@ -558,6 +562,7 @@ def create_app(
             .replace("<!-- DRAFTS-CARD -->", render_drafts_card(_draft_count(app)))
             .replace("<!-- WORKFLOWS-CARD -->", _workflows_card(app))
             .replace("<!-- VIEWER-CARD -->", _viewer_card(app))
+            .replace("<!-- TTL-LOAD-CARD -->", render_ttl_load_card(bool(app.state.ttl_load)))
             .replace("<!-- CARD-MOVER-CONTENT -->", _card_mover(app, "content"))
         )
         return _developer_only(page, cfgmod.developer(cfg) if cfg else True)
@@ -4685,6 +4690,105 @@ def create_app(
         reloaded = await run_in_threadpool(dash.reload)
         return {"status": "OK", "stamp": res.stamp, "drift": res.drift.counts,
                 "reloaded": reloaded}
+
+    # -- Delete Record (record_delete.py): reads trusted-side, trashes by tool --
+    def _delete_check(request: Request, paths):
+        from . import record_delete as _rd
+
+        return _rd.check(sandbox_root, layout, paths,
+                         uncommitted=_driver(request).qa.uncommitted_paths(),
+                         file_bases=(image_base(domain_val), documents_base(domain_val)))
+
+    @app.get("/delete", response_class=HTMLResponse)
+    async def delete_page(request: Request, q: str = "") -> HTMLResponse:
+        from . import record_delete as _rd
+        from .ux.delete_page import render_delete_page
+
+        found = await run_in_threadpool(_rd.find, sandbox_root, layout, q)
+        return HTMLResponse(render_delete_page(
+            query=q, found=[c.to_dict() for c in found],
+            environment=request.app.state.environment.get("label", "")))
+
+    @app.post("/delete", response_class=HTMLResponse)
+    async def delete_submit(request: Request) -> HTMLResponse:
+        from . import record_delete as _rd
+        from .ux.delete_page import render_delete_page
+
+        form = await request.form()
+        q = str(form.get("q") or "")
+        paths = [str(p) for p in form.getlist("path")]
+        env = request.app.state.environment.get("label", "")
+        found = [c.to_dict() for c in
+                 await run_in_threadpool(_rd.find, sandbox_root, layout, q)]
+        chk = await run_in_threadpool(_delete_check, request, paths)
+        if form.get("step") != "delete" or not chk.ok:
+            return HTMLResponse(render_delete_page(
+                query=q, found=found, checked=chk.to_dict(), environment=env),
+                status_code=200 if form.get("step") != "delete" else 409)
+        _begin_episode(request, "delete_record", ",".join(chk.paths))
+        deleted = []
+        for p in chk.paths:
+            got = await run_in_threadpool(
+                request.app.state.dash.dispatch, "fs.trash", {"path": p})
+            _rec(request, "fs.trash", {"path": p})
+            if not got.get("ok"):
+                raise HTTPException(status_code=500,
+                                    detail=f"could not delete {p}: {got.get('error')}")
+            deleted.append(p)
+        return HTMLResponse(render_delete_page(result={"deleted": deleted},
+                                               environment=env))
+
+    # -- Load TTL (ttl_load.py): ingress, trusted-side, like the drop folder --
+    def _ttl_plan(request: Request):
+        from . import ttl_load as _tl
+        from .tools.record_tools import work_namespace as _wns
+
+        root = request.app.state.ttl_load
+        if not root:
+            raise HTTPException(status_code=404, detail="Load TTL is not configured")
+        drv = _driver(request)
+        return _tl.plan(root, sandbox_root=sandbox_root, layout=layout,
+                        work_ns=str(_wns(domain_val)),
+                        uncommitted=drv.qa.uncommitted_paths())
+
+    @app.get("/ttl-load", response_class=HTMLResponse)
+    async def ttl_load_page(request: Request) -> HTMLResponse:
+        from .ux.ttl_load_page import render_ttl_load_page
+
+        p = await run_in_threadpool(_ttl_plan, request)
+        return HTMLResponse(render_ttl_load_page(
+            p.to_dict(), environment=request.app.state.environment.get("label", "")))
+
+    @app.post("/ttl-load", response_class=HTMLResponse)
+    async def ttl_load_submit(request: Request) -> HTMLResponse:
+        from . import ttl_load as _tl
+        from .ux.ttl_load_page import render_ttl_load_page
+
+        form = await request.form()
+        p = await run_in_threadpool(_ttl_plan, request)
+        env = request.app.state.environment.get("label", "")
+        if form.get("fingerprint") != p.fingerprint or not p.ok:
+            return HTMLResponse(render_ttl_load_page(
+                p.to_dict(), environment=env,
+                error="The folder changed since it was checked; nothing was "
+                      "loaded. Look again before loading."), status_code=409)
+        _begin_episode(request, "ttl_load")
+        try:
+            out = await run_in_threadpool(
+                _tl.apply, p, _trusted_fileops(sandbox_root, cfg))
+        except _tl.LoadError as e:
+            return HTMLResponse(render_ttl_load_page(
+                p.to_dict(), environment=env, error=str(e)), status_code=500)
+        request.app.state.dash.audit.record(
+            "ttl.load", {"root": p.root, "written": out["written"],
+                         "unchanged": out["unchanged"], "archive": out["archive"]},
+            "ok", count=len(out["written"]))
+        for i in p.items:
+            if i.dest in out["written"]:
+                _rec(request, "fs.write", {"path": i.dest, "make_parents": True,
+                                           "text": i.data.decode("utf-8")})
+        return HTMLResponse(render_ttl_load_page(p.to_dict(), result=out,
+                                                 environment=env))
 
     @app.get("/refresh", response_class=HTMLResponse)
     async def refresh_confirm(request: Request) -> HTMLResponse:
