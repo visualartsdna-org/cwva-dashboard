@@ -37,7 +37,7 @@ You are helping someone install, run, troubleshoot or use the CWVA dashboard, th
 |---|---|---|
 | WSL2 (Windows only) | `wsl --status` in PowerShell | a default distribution, version 2 |
 | Python | `python3 --version` | 3.11 or later |
-| cwva-py | `grep VERSION ~/cwva-py/main/server.py` | 5.1.4 or later; 5.1.6 for the sample; 5.2.0 to show records under their own domain |
+| cwva-py | `grep VERSION ~/cwva-py/main/server.py` | 5.1.8 or later, the latest recommended; 5.2.0 to show records under their own domain |
 | Dashboard installed | `python -c "import cwva_dashboard; print(cwva_dashboard.__version__)"` in the dashboard's `.venv` | a version number |
 | Configuration | `python -c "from cwva_dashboard import config as c; print(c.domain(c.load_config()))"` | their domain, not an error |
 | Sandbox made | `python scripts/sync_shadow_to_qa.py --adopt` | ends `adopted as baseline: <id>` |
@@ -200,7 +200,7 @@ On Windows, WSL2 is installed with `wsl --install` from an administrator termina
 ### Software
 
 - **Python 3.11 or later.**
-- **cwva-py**, the VisualArtsDNA server, version 5.1.4 or later, checked out beside the dashboard. It is what shows your collection; the dashboard can run it over your work in progress.
+- **cwva-py**, the VisualArtsDNA server, version 5.1.8 or later (the latest is recommended), checked out beside the dashboard. It is what shows your collection; the dashboard can run it over your work in progress.
 - **git**, which keeps the sandbox's history (and, if you choose, your collection's).
 - **ffmpeg** (optional): with it, a video's duration is read from the file; without it, you type it in.
 
@@ -317,7 +317,7 @@ python scripts/sync_shadow_to_qa.py --adopt
 uvicorn cwva_dashboard.main:create_app --factory --port 8100
 ```
 
-The sample needs cwva-py 5.1.6 or later: before that, cwva-py's gallery shows none of its works. It has its own folder and its own sandbox, and every page says SAMPLE. Its profile has no entry form yet: open its red card and choose the fields, as [Bringing in an existing collection](#bringing-in-an-existing-collection) describes. Until you do, `gate_baseline.py` reports that one thing: a profile without its `ops:template`. Unset `CWVA_DASHBOARD_CONFIG` to go back to your own.
+It has its own folder and its own sandbox, and every page says SAMPLE. Its profile has no entry form yet: open its red card and choose the fields, as [Bringing in an existing collection](#bringing-in-an-existing-collection) describes. Until you do, `gate_baseline.py` reports that one thing: a profile without its `ops:template`. Unset `CWVA_DASHBOARD_CONFIG` to go back to your own.
 
 ### Keeping the collection in git
 
@@ -407,7 +407,7 @@ For a folder or a repository, only the folders the layout names belong to the da
 #### Servers and previews
 
 - **`allowed_hosts`** (optional): the dashboard answers only when reached as `localhost`, `127.0.0.1` or `[::1]`, so that another web site cannot read it through a name that points at your computer. If you reach it under another name on purpose, such as through an SSH tunnel or a hosts-file alias, list that name here.
-- **`instances.targets`**: the cwva-py servers on the **Monitoring** page, each with a name, a tag and its address; usually just your own, `http://localhost:8081`. Refreshing a server is authorised by a phrase both the server and the dashboard read from `~/.secrets.rson`, as `{"secrets": {"phrase": "..."}}`: set it once, as cwva-py's README describes.
+- **`instances.targets`**: the cwva-py servers on the **Monitoring** page, each with a name, a tag and its address; usually just your own, `http://localhost:8081`. Refreshing a server is authorised by a phrase both the server and the dashboard read from `~/.secrets.rson`, as `{"secrets": {"phrase": "..."}}`: set it once, as cwva-py's README describes. cwva-py always reads `~/.secrets.rson` of the user it runs as, so if you point the dashboard's `instances.secrets_path` elsewhere, it must be the same file; otherwise every call answers "unauthorized".
 - **`viewer`**: the **cwva-py view**: where cwva-py is checked out, which Python runs it (by default cwva-py's own `.venv`), and its port (8091; not the one your normal cwva-py uses).
 
 #### Optional
@@ -565,6 +565,14 @@ The first sync fetches them from `reference_model` only into empty folders, and 
 ### "Still loading" or "quota exceeded"
 
 The first query after a restart reads every record in the sandbox, and that can exceed the per-minute file limit the confined worker has. What was read is kept, so try again in a minute; after that, queries are quick. If it happens in ordinary use, raise `quotas.max_ops_per_minute` in the configuration.
+
+### Monitoring says a refresh failed, but it worked
+
+With cwva-py 5.1.8 or earlier and no bucket, a refresh reloads the data and then answers with an error. Upgrade cwva-py to 5.1.9 or later. "A refresh is already in progress" is not a failure: another dashboard, or another click, started one on that server first; wait for it to finish.
+
+### A label is refused
+
+Every label (a work's title, an entity's name, a concept, an artist, a profile) follows one rule, the same in cwva-py: 1 to 100 characters, not beginning or ending with a space, no `<`, no line breaks or tabs. Accented letters, quotes and other punctuation are fine. Spaces at either end of a label you type are removed for you.
 
 ### A banner is missing
 

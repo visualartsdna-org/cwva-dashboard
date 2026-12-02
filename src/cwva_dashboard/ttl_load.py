@@ -33,7 +33,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from rdflib import BNode, Graph, URIRef
+from rdflib.namespace import RDF, RDFS, SKOS
 
+from . import label_rule
 from .inbox import normalize_filename
 
 __all__ = ["FOLDERS", "LoadPlan", "LoadError", "plan", "apply"]
@@ -177,6 +179,19 @@ def _check(item: Item, path: Path, sandbox: Path, folder: str, work_ns: str,
         item.errors.append("relative IRI " + ", ".join(
             f"<{r[len(_PROBE):]}>" for r in relative[:3])
             + ": write the whole address, with http:// or https://")
+    # The shared label rule (label_rule.py), on the labels cwva-py's shapes check:
+    # a record's own label in data/, a concept's in vocab/ (RS-11). Loading is
+    # the one route that writes text nobody typed into a form, so it applies
+    # here too.
+    if folder in ("data", "vocab"):
+        subjects = ([s for s in g.subjects() if not isinstance(s, BNode)]
+                    if folder == "data" else list(g.subjects(RDF.type, SKOS.Concept)))
+        bad = sorted({f"{s}: {why}" for s in set(subjects)
+                      for o in g.objects(s, RDFS.label)
+                      if (why := label_rule.problem(str(o)))})
+        if bad:
+            item.errors.append("label " + "; ".join(bad[:3])
+                               + (f"; and {len(bad) - 3} more" if len(bad) > 3 else ""))
     if folder == "data":
         named = sorted({str(s) for s in g.subjects() if not isinstance(s, BNode)})
         if len(named) != 1:

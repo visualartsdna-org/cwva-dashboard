@@ -1142,7 +1142,7 @@ def build_record_tools(
             "type": "object",
             "properties": {
                 "type": work_type,
-                "label": _s("Work title (rdfs:label)."),
+                "label": _s("Work title (rdfs:label).", format="label"),
                 "description": _s("Work description (schema:description).", **{"x-multiline": True}),
                 "height": _num("Height value."),
                 "width": _num("Width value."),
@@ -1182,7 +1182,7 @@ def build_record_tools(
             "type": "object",
             "properties": {
                 "type": _s("the: entity class local name.", enum=_ENTITY_TYPES),
-                "label": _s("Instance label (rdfs:label)."),
+                "label": _s("Instance label (rdfs:label).", format="label"),
                 # Named for the property it writes. It was `media` — the
                 # Groovy's own name for the field — which put the word "media"
                 # above a grid of topics and matched nothing in the record.
@@ -1258,7 +1258,7 @@ def build_record_tools(
             "type": "object",
             "properties": {
                 "type": digital_type,
-                "label": _s("Work title (rdfs:label)."),
+                "label": _s("Work title (rdfs:label).", format="label"),
                 "description": _s("schema:description.", **{"x-multiline": True}),
                 "note": _s("skos:note (required for digital works).", **{"x-multiline": True}),
                 "height": _num("Height value."),

@@ -41,7 +41,6 @@ from __future__ import annotations
 import email.utils
 import json
 import os
-import re
 import threading
 import time
 import urllib.error
@@ -50,6 +49,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+
+from . import rson
 
 __all__ = [
     "ACTIONS", "InstanceTarget", "InstanceError",
@@ -74,18 +75,18 @@ class InstanceError(Exception):
     others."""
 
 
-# The two server GENERATIONS do not answer at the same places, and both are in
-# service: cwvaServer-py (FastAPI) and the original Groovy server on Jetty, which
-# still runs on Rick's PC. `refresh` and `metrics` agree; STATUS does not.
-#
-#   python : GET /status/os?token=…       — /cmd accepts only refresh|cestfini
-#   groovy : GET /cmd?token=…&cmd=stats   — has no /status/os at all
-#
-# Declared per target rather than sniffed: a wrong guess here reads as a healthy
-# server (the Groovy answers an unknown route with an empty 200), and the
-# deployer knows which server they are running.
-API_FLAVOURS = ("py", "groovy")
+# The Groovy server, which answered status at /cmd?cmd=stats and gave an empty
+# 200 for a rejected token, is retired for production and QA (Rick, RS-1,
+# 2026-12-01), so only cwva-py's API is spoken. A target still declaring
+# `api: "groovy"` is refused at load, saying so, rather than silently mis-read.
+API_FLAVOURS = ("py",)
 
+#: The token travels in this header (cross-review R2-06, agreed L-0067/L-0069):
+#: a header stays out of the server's access log, where `?token=` did not. Until
+#: cwva-py 5.1.9 is the stated minimum the query form is sent as well, because
+#: 5.1.8 reads only the query; the header decides whenever the server reads it.
+TOKEN_HEADER = "X-CWVA-Token"
+USER_AGENT = "cwva-dashboard/1"
 
 @dataclass(frozen=True)
 class InstanceTarget:
@@ -97,8 +98,8 @@ class InstanceTarget:
     def __post_init__(self):
         if self.api not in API_FLAVOURS:
             raise InstanceError(
-                f"instance {self.name!r} has api={self.api!r}; "
-                f"expected one of {list(API_FLAVOURS)}"
+                f"instance {self.name!r} has api={self.api!r}; only cwva-py's API "
+                "is supported (the Groovy server is retired). Remove the `api` key."
             )
 
     @property
@@ -123,8 +124,9 @@ def java_hashcode(s: str) -> int:
 
 
 def _rson(path: Path) -> dict:
-    raw = path.read_text()
-    return json.loads("\n".join(re.sub(r"\s*#.*$", "", ln) for ln in raw.splitlines()))
+    # The project's one RSON parser, so a phrase containing `#` reads the same
+    # here as in cwva-py (tests/shared/rson.json; it was a second, older copy).
+    return rson.load(path)
 
 
 def make_token(secrets_path: str = _DEFAULT_SECRETS) -> str:
@@ -155,17 +157,11 @@ def make_token(secrets_path: str = _DEFAULT_SECRETS) -> str:
 
 def _url_for(base: str, action: str, token: str, api: str = "py") -> str:
     if action == "status":
-        if api == "groovy":
-            return f"{base}/cmd?token={token}&cmd=stats"
         return f"{base}/status/os?token={token}"
     if action == "refresh":
-        # The one command both generations spell the same way.
         return f"{base}/cmd?token={token}&cmd=refresh"
     if action == "metrics":
-        # The server does NOT currently validate a token on /metrics (it is
-        # marked "internal" there). The token is sent anyway so this keeps
-        # working if that changes — but do not read its presence as proof the
-        # endpoint is protected. It is not.
+        # Token-checked since cwva-py 5.1.8: the metrics hold visitor addresses.
         return f"{base}/metrics?token={token}"
     raise InstanceError(f"unknown action {action!r}; expected one of {list(ACTIONS)}")
 
@@ -256,7 +252,7 @@ def call(target: InstanceTarget, action: str, *, secrets_path: str = _DEFAULT_SE
         "name": target.name, "tag": target.tag, "url": target.base,
         "api": target.api, "action": action, "ok": False, "status": None,
         "elapsed_ms": 0, "data": None, "error": "", "warning": "", "skew_s": None,
-        "empty": False,
+        "busy": False,
     }
     started = time.monotonic()
     try:
@@ -269,12 +265,16 @@ def call(target: InstanceTarget, action: str, *, secrets_path: str = _DEFAULT_SE
         return result
     result["url"] = base
     try:
-        url = _url_for(base, action, make_token(secrets_path), target.api)
+        token = make_token(secrets_path)
+        url = _url_for(base, action, token, target.api)
+        headers = {TOKEN_HEADER: token}
         fetch = opener or _fetch
         # Openers in tests answer with (status, body); the real one adds the
         # server's Date. Both are accepted rather than forcing every double to
-        # care about a header it has no opinion about.
-        answer = fetch(url, timeout)
+        # care about a header it has no opinion about. A double that takes
+        # `headers` is given them, which is how the header is tested.
+        answer = (fetch(url, timeout, headers=headers) if _takes_headers(fetch)
+                  else fetch(url, timeout))
         status, body = answer[0], answer[1]
         served_at = answer[2] if len(answer) > 2 else None
         asked = answer[3] if len(answer) > 3 else time.time()
@@ -292,25 +292,26 @@ def call(target: InstanceTarget, action: str, *, secrets_path: str = _DEFAULT_SE
             result["error"] = f"HTTP {status}"
         if result["skew_s"] is not None and abs(result["skew_s"]) >= _SKEW_WARN_S:
             result["warning"] = _skew_note(target.name, result["skew_s"])
-        if result["ok"] and not body:
-            # The Groovy server returns an EMPTY 200 both for a route it does
-            # not have and for a token it rejected (`if (valid) {…}` with no
-            # else). Silence is therefore not success, and saying "ok" with a
-            # blank pane would be the dashboard inventing a healthy server.
-            result["empty"] = True
-            result["data"] = (
-                "empty response. A cwva server answers this way for a route it "
-                "does not have AND for a token it rejected — check the server "
-                "console for 'Invalid token'."
-            )
     except InstanceError:
         raise
     except urllib.error.HTTPError as exc:
         result["status"] = exc.code
-        result["error"] = (
-            "unauthorized — the dashboard's phrase does not match this server's"
-            if exc.code == 401 else f"HTTP {exc.code} {exc.reason}"
-        )
+        busy = _busy(exc) if exc.code == 409 else None
+        if busy is not None:
+            # Another refresh of this server is running (cwva-py 5.1.9, L-0052):
+            # a fact about the server, not a failure of this call. Rick's QA and
+            # production dashboards refresh the same servers.
+            result["busy"] = True
+            result["data"] = busy
+            result["error"] = ("a refresh is already in progress"
+                               + (f" (since {busy['since']})" if busy.get("since") else "")
+                               + "; this one was not started")
+        else:
+            result["error"] = (
+                "unauthorized — the dashboard's phrase does not match this server's "
+                "(the secrets file must be the one cwva-py reads)"
+                if exc.code == 401 else f"HTTP {exc.code} {exc.reason}"
+            )
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"
     finally:
@@ -345,9 +346,8 @@ def record_refreshes(path, results: list[dict], *, now=None) -> None:
     """Stamp each SUCCESSFUL refresh in ``results``; a failed one reloaded
     nothing, so the older time is still the true one.
 
-    `confirmed` is false for an empty 200, which is how the Groovy server answers
-    a completed refresh AND a rejected token. The time is kept and flagged,
-    because dropping it would leave that server with no age at all.
+    `confirmed` is kept in the file for the page, and is always true now: it
+    was false for the Groovy server's empty 200, and that server is retired.
     """
     done = [r for r in results if r["action"] == "refresh" and r["ok"]]
     if not done:
@@ -356,20 +356,38 @@ def record_refreshes(path, results: list[dict], *, now=None) -> None:
     with _refresh_lock:
         state = load_refreshes(path)
         for r in done:
-            state[r["name"]] = {"at": at, "confirmed": not r["empty"]}
+            state[r["name"]] = {"at": at, "confirmed": True}
         tmp = Path(f"{path}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(state, indent=2, sort_keys=True))
         os.replace(tmp, path)
 
 
-def _fetch(url: str, timeout: int):
+def _takes_headers(fetch) -> bool:
+    import inspect
+
+    try:
+        return "headers" in inspect.signature(fetch).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def _busy(exc) -> dict | None:
+    """The agreed 409 body, `{"status": "busy", …}`, or None if it is not that."""
+    try:
+        body = json.loads(exc.read() or b"{}")
+    except (ValueError, OSError):
+        return None
+    return body if isinstance(body, dict) and body.get("status") == "busy" else None
+
+
+def _fetch(url: str, timeout: int, headers: dict | None = None):
     """(status, body, the server's Date, when we asked, when we heard).
 
     The last two bracket the reading: our clock is read BEFORE the request and
     again the moment the headers land — never after the body, which on a refresh
     takes forty seconds and would be charged to the clock.
     """
-    req = urllib.request.Request(url, headers={"User-Agent": "cwva-dashboard/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
     asked = time.time()
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (config-listed hosts)
         heard = time.time()
@@ -418,8 +436,7 @@ def _measure_skew(date_header: str | None, asked: float, heard: float) -> float 
 
 def _skew_note(name: str, skew: float) -> str:
     direction = "behind" if skew > 0 else "ahead of"
-    verdict = ("past that window, so this server rejects the token — as an "
-               "empty 200 on the Groovy server, 401 on the Python one"
+    verdict = ("past that window, so this server rejects the token with a 401"
                if abs(skew) > TOLERANCE_S else
                "inside the window but near its edge, so calls will fail "
                "intermittently as it drifts")

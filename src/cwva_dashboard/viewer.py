@@ -41,10 +41,33 @@ from pathlib import Path
 __all__ = ["ViewerSettings", "Viewer", "ViewerError"]
 
 _LAUNCHER = Path(__file__).resolve().parent / "viewer_launch.py"
-#: cwva-py finds html/, static/, dist/ and res/ under its `dir`, which must be
-#: the writable scratch (its load lock lives there too), so these are linked in.
+#: cwva-py finds html/, static/, dist/ and res/ under its `dir`, which is the
+#: writable scratch, so these are linked in.
 _LINKED = ("html", "static", "dist", "res")
 _ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TZ")
+
+
+#: The sandbox folders cwva-py is pointed at. cwva-py creates any that is
+#: missing at start, and under the view's read-only confinement that mkdir is
+#: refused and cwva-py exits. git keeps no empty folders, so a new collection's
+#: sandbox can lack `tags/` or `documents/` (cross-review R2-04).
+_SANDBOX_KINDS = ("work_ttl", "tags_ttl", "model_ttl", "vocab_ttl", "image",
+                  "document", "provenance_ttl")
+
+
+def is_loopback(host) -> bool:
+    """A literal loopback address (127.0.0.0/8, ::1), never a name, `localhost`
+    included: a name is resolved and can be made to mean something else. The
+    rule cwva-py applies to `bindHost` before it loads provenance
+    (tests/shared/loopback.json)."""
+    if not host:
+        return False
+    try:
+        import ipaddress
+
+        return ipaddress.ip_address(str(host)).is_loopback
+    except ValueError:
+        return False
 
 
 class ViewerError(RuntimeError):
@@ -136,6 +159,14 @@ class Viewer:
             "documents": self._dir("document"),
             "thumbnails": str(self.scratch / "thumbnails"),
             "domain": self.domain,
+            # Loopback only, by cwva-py's own setting (5.1.9, L-0052), with
+            # viewer_launch.py's uvicorn patch kept as a second guard for an
+            # older cwva-py that ignores the key.
+            "bindHost": "127.0.0.1",
+            # Provenance is the dashboard's, never published (RS-7/RS-19), and
+            # cwva-py 5.1.9 loads it only when bindHost is loopback: the view is
+            # the one place it is shown. An older cwva-py ignores the key.
+            "provenance": self._dir("provenance_ttl"),
             "verbose": True,
             "clobber": False,
             "multithreaded": False,
@@ -205,6 +236,7 @@ class Viewer:
                 link.unlink()
             if target.exists():
                 link.symlink_to(target)
+        self._ensure_folders()
         cfg_path = self.scratch / "cwva-view.rson"
         cfg_path.write_text(json.dumps(self.cwva_config(), indent=2))
         if self.log_path.exists():
@@ -223,6 +255,21 @@ class Viewer:
         self._pid_path.write_text(str(self._proc.pid))
         self._started_at = time.time()
         return self.status()
+
+    def _ensure_folders(self) -> None:
+        """Create any sandbox folder cwva-py will be pointed at (R2-04).
+
+        Trusted side, through FileOps like every write to the sandbox. An empty
+        folder is invisible to git, so this changes nothing a review shows.
+        """
+        from .sandbox.fileops import FileOps
+        from .sandbox.paths import Sandbox
+
+        ops = FileOps(Sandbox.open(self.sandbox))
+        for kind in _SANDBOX_KINDS:
+            rel = self.layout.dir(kind).strip("/")
+            if not (self.sandbox / rel).is_dir():
+                ops.mkdir(rel, parents=True, exist_ok=True)
 
     def stop(self) -> dict:
         proc, self._proc = self._proc, None

@@ -323,14 +323,14 @@ def test_a_failed_refresh_keeps_the_older_time(tmp_path):
     assert load_refreshes(state) == before
 
 
-def test_an_empty_answer_is_recorded_as_unconfirmed(tmp_path):
-    """The Groovy server answers a completed refresh and a rejected token alike."""
+def test_a_busy_refresh_records_no_time(tmp_path):
+    """409 busy reloaded nothing on THIS call, so the older time stays true."""
     from cwva_dashboard.instances import load_refreshes, record_refreshes
 
     state = tmp_path / "times.json"
-    record_refreshes(state, [{"action": "refresh", "ok": True, "empty": True, "name": "g"}])
+    record_refreshes(state, [{"action": "refresh", "ok": False, "busy": True, "name": "g"}])
 
-    assert load_refreshes(state)["g"]["confirmed"] is False
+    assert "g" not in load_refreshes(state)
 
 
 def test_a_damaged_times_file_does_not_take_the_page_down(client):

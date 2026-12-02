@@ -104,7 +104,7 @@ PROPERTY_MAP: dict[str, Property] = {
     str(p.predicate): p
     for p in (
         _row(RDF.type, "type", TYPE, "The work's class."),
-        _row(RDFS.label, "label", LITERAL, "Work title (rdfs:label)."),
+        _row(RDFS.label, "label", LITERAL, "Work title (rdfs:label).", format="label"),
         Property(str(SCHEMA.identifier), "guid", DERIVED_GUID,
                  "The record's GUID — minted, never typed."),
         Property(str(SCHEMA.description), "description", LITERAL,

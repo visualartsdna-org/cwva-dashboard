@@ -1,36 +1,51 @@
 """RSON — JSON with ``#`` comments (whole-line or inline).
 
-Faithful to cwva_core's ``util/rson.py`` so dashboard and cwvaServer-py configs
-are the **same language** (project convention: configs are RSON, not YAML). When
-``cwva_core`` is packaged this can defer to it; until then it is a small,
-self-contained port.
+The same config language as cwva-py (project convention: configs are RSON, not
+YAML). A ``#`` starts a comment only OUTSIDE a string, so a phrase or URL that
+contains one (``"pa#ss"``, ``"http://x.org/#frag"``) is kept whole. Until 1.0.5
+every ``#`` to the end of the line was stripped, which broke such values with a
+JSON error far from the cause (cross-review R1-05, fixed in cwva-py 5.1.9 the
+same way). ``tests/shared/rson.json`` holds the cases both programs must pass,
+byte for byte the same file in each repository.
 
-Limitation (shared with cwva_core): ``#`` is stripped even inside string values,
-so config strings must not contain ``#``. RDF namespace URIs end in ``#`` (e.g.
-``rdf-schema#``), so **SPARQL is not inlined in RSON** — it lives in separate
-``.sparql`` files referenced by config (as cwvaServer-py does with
-``res/*.sparql``).
+SPARQL still lives in separate ``.sparql`` files rather than inline: a query is
+easier to read and test as a file of its own.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 from typing import Any
 
-__all__ = ["load", "loads"]
-
-_COMMENT = re.compile(r"\s*#.*$")
+__all__ = ["load", "loads", "strip_comments"]
 
 
-def _strip_comments(raw: str) -> str:
-    return "\n".join(_COMMENT.sub("", line) for line in raw.splitlines())
+def strip_comments(text: str) -> str:
+    """``text`` with every ``#`` comment removed, strings left intact."""
+    out = []
+    for line in text.splitlines():
+        in_str = esc = False
+        for i, ch in enumerate(line):
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+            elif ch == '"':
+                in_str = True
+            elif ch == "#":
+                line = line[:i].rstrip()
+                break
+        out.append(line)
+    return "\n".join(out)
 
 
 def loads(text: str) -> Any:
     """Parse RSON text (JSON + ``#`` comments)."""
-    return json.loads(_strip_comments(text))
+    return json.loads(strip_comments(text))
 
 
 def load(path: str | os.PathLike[str]) -> Any:

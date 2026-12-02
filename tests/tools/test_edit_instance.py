@@ -838,3 +838,34 @@ def test_a_single_file_field_keeps_the_PREDICATE_as_its_name(two):
 
     assert f["items"] == []
     assert f["value"] == "a.jpg"
+
+
+# -- labels: compared exactly, checked against the shared rule (2026-12-02) ----
+
+
+def test_removing_a_trailing_space_from_a_label_is_an_edit(env):
+    """Rick's edit of "Middle Distance Shadow in Landscape " was saved twice and
+    changed nothing: the untouched check stripped both sides, so the old label,
+    space included, was copied back."""
+    env.write_text("ttl/data/w1.ttl", RECORD.replace('"Adelaide Sketch"', '"Adelaide Sketch "'))
+    out = _save(env, **{"rdfs:label": "Adelaide Sketch"})
+    labels = [str(o) for o in _graph(env).objects(None, RDFS.label)
+              if str(o).startswith("Adelaide")]
+    assert labels == ["Adelaide Sketch"]
+    assert "rdfs:label" in out["changed"]
+
+
+def test_an_untouched_label_stays_exactly_as_stored(env):
+    """A save must change only what was edited: re-submitting the form as shown,
+    stray space included, leaves the label alone."""
+    env.write_text("ttl/data/w1.ttl", RECORD.replace('"Adelaide Sketch"', '"Adelaide Sketch "'))
+    out = _save(env, **{"schema:location": "Canton, GA"})
+    assert "rdfs:label" not in out["changed"]
+    assert '"Adelaide Sketch "' in env.read_text("ttl/data/w1.ttl")
+
+
+def test_an_edited_label_is_trimmed_and_checked(env):
+    _save(env, **{"rdfs:label": "  Adelaide Study  "})
+    assert '"Adelaide Study"' in env.read_text("ttl/data/w1.ttl")
+    with pytest.raises(ToolError, match="100 characters"):
+        _save(env, **{"rdfs:label": "x" * 101})

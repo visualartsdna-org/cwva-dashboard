@@ -43,10 +43,14 @@ def test_unknown_kind_raises_rather_than_guessing():
         Layout.default().dir("nonesuch")
 
 
+def _full(**over):
+    return dict(MIRROR_LAYOUT) | over
+
+
 def test_active_layout_prefers_a_real_sot_over_the_shadow():
     """When a real `sot` block lands, QA mirrors production, not the shadow."""
-    cfg = {"shadow_sot": {"mirror_layout": {"work_ttl": "shadow/data"}},
-           "sot": {"mirror_layout": {"work_ttl": "prod/data"}}}
+    cfg = {"shadow_sot": {"mirror_layout": _full(work_ttl="shadow/data")},
+           "sot": {"mirror_layout": _full(work_ttl="prod/data")}}
     assert cfgmod.active_layout(cfg).dir("work_ttl") == "prod/data"
 
     del cfg["sot"]
@@ -108,3 +112,14 @@ def test_readers_and_writers_agree_on_one_map():
         == _dest_default(schemas, "workflow.state", "content_dir")
         == lay.dir("work_ttl")
     )
+
+
+def test_a_configured_target_must_name_every_kind():
+    """A partial map used to fall back kind by kind to the built-in one, which is
+    not cwva-py's layout, so the missing kind landed where cwva-py never looks
+    (cross-review R2-12)."""
+    partial = {k: v for k, v in _full().items() if k != "provenance_ttl"}
+    with pytest.raises(ValueError, match="missing: provenance_ttl"):
+        cfgmod.active_layout({"sot": {"mirror_layout": partial}})
+    with pytest.raises(ValueError, match="must name every kind"):
+        cfgmod.active_layout({"shadow_sot": {"transport": "files", "path": "/x"}})

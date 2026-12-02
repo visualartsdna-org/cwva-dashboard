@@ -252,3 +252,71 @@ def test_every_html_page_carries_the_banner_and_rdf_does_not(tmp_path):
         assert "data-env-banner" not in ttl
     finally:
         v.stop()
+
+
+# -- cross-review fixes (dashboard 1.0.5) -------------------------------------
+
+
+def test_the_view_asks_cwva_py_for_loopback_and_passes_provenance(tmp_path):
+    """bindHost (cwva-py 5.1.9, L-0052) and the provenance folder, which cwva-py
+    loads only when bindHost is loopback (RS-19)."""
+    from cwva_dashboard.viewer import is_loopback
+
+    cfg = _viewer(tmp_path).cwva_config()
+    assert cfg["bindHost"] == "127.0.0.1" and is_loopback(cfg["bindHost"])
+    assert cfg["provenance"] == str(tmp_path / "sandbox" / LAYOUT.dir("provenance_ttl"))
+
+
+def test_missing_sandbox_folders_are_created_before_launch(tmp_path):
+    """git keeps no empty folders; cwva-py's own mkdir is refused under the
+    view's confinement and it exits (R2-04)."""
+    v = _viewer(tmp_path)
+    for kind in ("tags_ttl", "document", "provenance_ttl", "model_ttl"):
+        assert not (v.sandbox / LAYOUT.dir(kind)).exists()
+    v._ensure_folders()
+    for kind in ("work_ttl", "tags_ttl", "model_ttl", "vocab_ttl", "image", "document",
+                 "provenance_ttl"):
+        assert (v.sandbox / LAYOUT.dir(kind)).is_dir(), kind
+
+
+def _non_loopback_address():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))  # TEST-NET-1: no packet is sent for UDP connect
+            addr = s.getsockname()[0]
+        except OSError:
+            return None
+    return None if addr.startswith("127.") else addr
+
+
+@pytest.mark.skipif(platform.system() != "Linux", reason="Landlock is Linux-only")
+def test_the_launched_view_does_not_answer_on_a_network_address(tmp_path):
+    """The agreed guard test (R2-02): a cwva-py that binds 0.0.0.0 itself, as the
+    stand-in does, still serves drafts on loopback only."""
+    import urllib.request
+
+    from cwva_dashboard.sandbox.broker import landlock_abi
+
+    if landlock_abi() < 1:
+        pytest.skip("kernel without Landlock")
+    addr = _non_loopback_address()
+    if addr is None:
+        pytest.skip("this machine has no non-loopback address")
+    cwva = tmp_path / "cwva"
+    cwva.mkdir()
+    (cwva / "main.py").write_text(SERVING_STAND_IN)
+    v = _viewer(tmp_path, cwva=cwva)
+    v.start()
+    try:
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{v.settings.port}/", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            pytest.fail("stand-in never answered on loopback:\n" + v.log_tail())
+        with pytest.raises(OSError):
+            urllib.request.urlopen(f"http://{addr}:{v.settings.port}/", timeout=2)
+    finally:
+        v.stop()

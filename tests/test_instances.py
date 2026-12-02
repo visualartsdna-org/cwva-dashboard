@@ -309,43 +309,68 @@ def test_an_unlocatable_host_fails_as_ITS_OWN_result(monkeypatch, secrets):
 
 
 # ---------------------------------------------------------------------------
-# Two server generations, one of which answers status somewhere else.
+# The Groovy server is retired (RS-1); the token travels in a header (R2-06).
 # ---------------------------------------------------------------------------
 
-def test_the_groovy_server_has_its_status_at_cmd_stats(secrets):
-    """cwvaServer-py's /cmd takes only refresh|cestfini and puts OS health at
-    /status/os; the Groovy server is the other way round and has no /status/os
-    at all — where it returns an empty 200 that reads like success."""
+def test_a_groovy_target_is_refused_naming_the_reason():
+    with pytest.raises(instances.InstanceError, match="Groovy server is retired"):
+        InstanceTarget("pc", "http://localhost", "pc", api="groovy")
+
+
+def test_the_token_travels_in_the_agreed_header(secrets):
+    """X-CWVA-Token (L-0067): a header stays out of the server's access log. The
+    query form is sent too until cwva-py 5.1.9 is the minimum, and carries the
+    same token, so a 5.1.9 server deciding on the header sees no conflict."""
     seen = []
 
-    def opener(url, timeout):
-        seen.append(url)
-        return 200, b'{"stats":"..."}'
+    def opener(url, timeout, headers=None):
+        seen.append((url, headers))
+        return 200, b"{}"
 
-    groovy = InstanceTarget("pc", "http://localhost", "pc", api="groovy")
     for action in ACTIONS:
-        instances.call(groovy, action, secrets_path=secrets, opener=opener)
-
-    assert "/cmd?" in seen[0] and "cmd=stats" in seen[0]
-    assert "cmd=refresh" in seen[1], "refresh is the one both generations share"
-    assert "/metrics?" in seen[2]
-    assert not any("/status/os" in u for u in seen)
-
-
-def test_the_flavour_is_declared_not_guessed():
-    with pytest.raises(instances.InstanceError, match="api="):
-        InstanceTarget("x", "http://localhost", "pc", api="jetty")
+        instances.call(InstanceTarget("x", "http://localhost:8081", "wsl"), action,
+                       secrets_path=secrets, opener=opener)
+    for url, headers in seen:
+        token = headers[instances.TOKEN_HEADER]
+        assert token.lstrip("-").isdigit() and f"token={token}" in url
+    assert [u.split("?")[0] for u, _ in seen] == [
+        "http://localhost:8081/status/os", "http://localhost:8081/cmd",
+        "http://localhost:8081/metrics"]
 
 
-def test_an_empty_200_is_not_reported_as_a_healthy_server(secrets):
-    """The Groovy server answers an unknown route and a REJECTED TOKEN the same
-    way: 200, no body. A blank pane under a green header would be the dashboard
-    inventing health it cannot see."""
-    r = instances.call(InstanceTarget("pc", "http://localhost", "pc"), "status",
-                       secrets_path=secrets, opener=lambda url, timeout: (200, b""))
+def test_a_refresh_already_running_is_reported_as_busy_not_failed(secrets):
+    """The agreed 409 (L-0052): the server's other refresh is unaffected."""
+    import io
+    import urllib.error
 
-    assert "empty response" in r["data"]
-    assert "Invalid token" in r["data"]
+    def opener(url, timeout):
+        body = b'{"status": "busy", "detail": "refresh in progress", "since": "2026-12-02T14:00:00"}'
+        raise urllib.error.HTTPError(url, 409, "Conflict", {}, io.BytesIO(body))
+
+    r = instances.call(InstanceTarget("x", "http://localhost:8081", "wsl"), "refresh",
+                       secrets_path=secrets, opener=opener)
+    assert r["busy"] is True and r["ok"] is False and r["status"] == 409
+    assert "already in progress" in r["error"] and "2026-12-02T14:00:00" in r["error"]
+
+
+def test_a_409_that_is_not_the_agreed_body_is_an_ordinary_failure(secrets):
+    import io
+    import urllib.error
+
+    def opener(url, timeout):
+        raise urllib.error.HTTPError(url, 409, "Conflict", {}, io.BytesIO(b"nope"))
+
+    r = instances.call(InstanceTarget("x", "http://localhost:8081", "wsl"), "refresh",
+                       secrets_path=secrets, opener=opener)
+    assert r["busy"] is False and r["error"].startswith("HTTP 409")
+
+
+def test_a_phrase_containing_a_hash_is_read_whole(tmp_path):
+    """The old inline parser cut it at the `#` (R1-05), so the token was wrong."""
+    p = tmp_path / "secrets.rson"
+    p.write_text('{"secrets": {"phrase": "pa#ss"}}  # mine\n')
+    hc = instances.java_hashcode("pa#ss")
+    assert int(instances.make_token(str(p))) % hc == 0
 
 
 # ---------------------------------------------------------------------------
@@ -406,9 +431,9 @@ def test_a_server_running_AHEAD_is_reported_too(secrets):
 def test_a_drifted_server_is_named_as_the_cause(secrets):
     """Past the window: this is why the token is refused, and the fix is on that
     machine, not in the dashboard."""
-    r = instances.call(InstanceTarget("pc", "http://localhost", "pc", api="groovy"),
+    r = instances.call(InstanceTarget("pc", "http://localhost", "pc"),
                        "status", secrets_path=secrets,
-                       opener=lambda url, timeout: (200, b"", _at(45),
+                       opener=lambda url, timeout: (200, b"{}", _at(45),
                                                     time.time(), time.time() + 0.1))
 
     assert "CLOCK SKEW" in r["warning"]
@@ -442,3 +467,15 @@ def test_an_opener_that_reports_no_date_still_works(secrets):
                        secrets_path=secrets, opener=lambda url, timeout: (200, b"{}"))
 
     assert r["ok"] and r["skew_s"] is None and r["warning"] == ""
+
+
+def test_a_groovy_target_in_config_is_left_off_not_fatal(capsys):
+    """A real config still listed the retired Groovy server; refusing it at start
+    would have stopped the dashboard (found by the 1.0.5 smoke test)."""
+    from cwva_dashboard import config as cfgmod
+
+    got = cfgmod.instances({"instances": {"targets": [
+        {"name": "pc", "url": "http://localhost:80", "api": "groovy"},
+        {"name": "qa", "url": "http://localhost:8081"}]}})
+    assert [t.name for t in got["targets"]] == ["qa"]
+    assert "left off" in capsys.readouterr().out

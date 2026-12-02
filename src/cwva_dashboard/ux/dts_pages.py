@@ -37,6 +37,9 @@ DEMOTE = "demote"
 #: status name. Shown beside the proposal it is about, because a status with
 #: no explanation is a status people learn to click past.
 _WHY = {
+    "bad_label": ("label refused", "the label breaks the rule every label "
+                                   "follows (at most 100 characters, no \"<\", "
+                                   "no line breaks), so it cannot be kept"),
     "duplicate": ("duplicate", "the store already has this concept. Reject it "
                                "here — this document's USE of it belongs in "
                                "tagging, where it gets its own grounding"),

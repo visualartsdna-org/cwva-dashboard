@@ -60,8 +60,10 @@ def main(argv: list[str]) -> int:
     print(f"[viewer] confined: write {a.scratch} only; read-only {ro} "
           f"(landlock abi {result.abi})", flush=True)
 
-    # Loopback only. cwva-py's main.py binds 0.0.0.0, which would serve
-    # undistributed drafts to the network; the viewer is for this machine.
+    # Loopback only. The generated config sets `bindHost` to 127.0.0.1, which
+    # cwva-py honours from 5.1.9; this patch is the second guard, and the only
+    # one for an older cwva-py, whose main.py binds 0.0.0.0 and would serve
+    # undistributed drafts to the network.
     # And a banner on every page, because otherwise this looks exactly like
     # the published site (Rick, 2026-11-19): added around cwva-py's app here,
     # so the site itself never carries it.
@@ -81,7 +83,7 @@ def main(argv: list[str]) -> int:
     except ImportError:
         pass
 
-    os.chdir(a.scratch)  # cwva-py's load lock lives in its `dir`, the scratch
+    os.chdir(a.scratch)  # cwva-py's working directory: its `dir`, the scratch
     sys.path.insert(0, str(cwva))
     sys.argv = [str(cwva / "main.py"), "-cfg", a.config, "--test"]
     runpy.run_path(str(cwva / "main.py"), run_name="__main__")

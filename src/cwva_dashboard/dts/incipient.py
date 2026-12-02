@@ -29,6 +29,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .. import label_rule
 from ..concepts.matcher import normalize, score
 from .documents import CRITIC, USER, clean_text, first_prompt, turns
 
@@ -272,5 +273,10 @@ def _label_for(out: Incipient, text: str) -> str:
                 break
     subject = re.sub(r"\b(art\s+)?criticism\b|\bcritique\b", "", subject,
                      flags=re.I).strip(" -–—:")
-    parts = [p for p in (subject, "Criticism", out.source) if p]
-    return " ".join(parts)
+    # Built, not typed, so it must never fail the label rule in the middle of a
+    # step (C1-17): the work's title is shortened to make room; " Criticism" and
+    # the source never are.
+    tail = " ".join(p for p in ("Criticism", out.source) if p)
+    if not subject:
+        return tail
+    return label_rule.fit(subject, " " + tail)

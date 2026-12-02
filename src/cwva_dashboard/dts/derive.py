@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 
 from rdflib import URIRef
 
+from .. import label_rule
 from ..concepts.matcher import DEFAULT_THRESHOLD, score
 from .documents import USER, clean_text, speaker_of, verify_phrase
 from .grounding import Grounding, neighbours
@@ -86,8 +87,8 @@ class Proposal:
     #: Whose turn the grounding phrase came from. A criticism export is a
     #: conversation and the two sides are not interchangeable evidence.
     source_speaker: str = ""
-    status: str = ("proposed")   # proposed | duplicate | ungrounded |
-                                 # user_sourced | orphan
+    status: str = ("proposed")   # proposed | bad_label | duplicate |
+                                 # ungrounded | user_sourced | orphan
     notes: list = field(default_factory=list)
 
     @property
@@ -103,7 +104,7 @@ class Proposal:
         ungrounded and the orphaned included, because those are judgements and
         a hidden proposal is one nobody can judge.
         """
-        return self.status not in ("duplicate", "user_sourced")
+        return self.status not in ("bad_label", "duplicate", "user_sourced")
 
 
 @dataclass
@@ -217,6 +218,15 @@ def assess(proposals, *, document: str, label_index: dict,
     a curator three findings about a proposal they cannot accept is noise.
     """
     for p in proposals:
+        # First of all: a label that breaks the shared rule (label_rule.py) is
+        # reported here, when it is proposed, and never written (C1-17). The
+        # vocabulary tool refuses one anyway; finding it at curation is what
+        # lets the curator see why instead of a failed commit.
+        why = label_rule.problem(p.label)
+        if why:
+            p.status = "bad_label"
+            p.notes.append(f"its label cannot be used: {why}")
+            continue
         best_uri, best_label, best = "", "", 0.0
         for uri, names in (label_index or {}).items():
             for name in names:
@@ -416,7 +426,8 @@ def commit_derivation(dts, result, *, included, entity_path: str, vocab_dir: str
     dts.expect_stage(entity_path, result.entity, "derivationCurated")
     kept, dropped = [], []
     for p in result.proposals:
-        (kept if p.label in included else dropped).append(p)
+        # A refused label is never kept, whatever the form sent.
+        (kept if p.label in included and p.status != "bad_label" else dropped).append(p)
 
     concepts = []
     for p in kept:

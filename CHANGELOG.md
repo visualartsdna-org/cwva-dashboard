@@ -2,6 +2,21 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.0.5 (2026-12-02)
+
+Fixes from a review of how the dashboard and cwva-py work together. cwva-py 5.1.8 is now the minimum; 5.1.9 is recommended, and the dashboard uses what it adds when it is there.
+
+**Fixed**
+
+- **Edit Record ignored a change that only removed spaces around a label**, so a stored trailing space could not be deleted: the edit was saved and distributed with the old label. A label is now compared exactly.
+- **A Monitoring target for the retired Groovy server** is left off Monitoring with a console message, rather than accepted.
+- **Labels follow one rule, the same as cwva-py's**: 1 to 100 characters, not beginning or ending with a space, no `<`, no line breaks. Every form, Edit Record, Load TTL and the concepts the AI proposes apply it; a label the dashboard builds itself, such as a criticism's, is shortened to fit.
+- **A value containing `#`** (a secrets phrase, a URL with a fragment) is read whole in configuration files; it used to be cut off as a comment.
+- **Monitoring** sends its token in a request header, so it stays out of cwva-py's log, and shows "a refresh is already in progress" as such instead of as a failure.
+- **The cwva-py view** asks cwva-py to listen on this computer only, shows provenance (cwva-py 5.1.9 loads it only there), and no longer fails to start on a new collection that is missing a folder.
+- **A configuration whose folder map leaves out a kind** is refused at start, naming the missing ones; the missing kind used to land where cwva-py never looks.
+- The dashboard answers only on its own port as well as only to `localhost`.
+
 ## 1.0.4 (2026-12-02)
 
 A security fix. Nothing to do beyond the usual upgrade, unless you reach the dashboard under a name other than `localhost`: then list that name in `allowed_hosts` (see [Configuration](docs/about/configuration.md)).

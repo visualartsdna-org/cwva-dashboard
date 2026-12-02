@@ -162,3 +162,16 @@ def test_a_failed_write_puts_back_what_it_wrote(tmp_path):
         tl.apply(p, Failing())
     assert not (qa_root / layout.dir("work_ttl") / f"{G1}.ttl").exists()
     assert (stage / "data" / f"{G1}.ttl").exists(), "nothing archived"
+
+
+@pytest.mark.parametrize("rel, text", [
+    (f"data/{G1}.ttl", PFX + f'<{W}{G1}> rdfs:label "Trailing space " .\n'),
+    (f"data/{G1}.ttl", PFX + f'<{W}{G1}> rdfs:label "{"x" * 101}" .\n'),
+    ("vocab/terms.ttl", PFX + "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n"
+     '<http://visualartsdna.org/thesaurus/T> a skos:Concept ; rdfs:label "a<b" .\n'),
+])
+def test_a_label_breaking_the_shared_rule_stops_the_load(env, rel, text):
+    c, qa_root, stage, layout = env
+    _put(stage, rel, text)
+    page = c.get("/ttl-load").text
+    assert "label" in page and "Nothing will be loaded" in page

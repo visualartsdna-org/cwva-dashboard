@@ -91,7 +91,7 @@ python scripts/sync_shadow_to_qa.py --adopt
 uvicorn cwva_dashboard.main:create_app --factory --port 8100
 ```
 
-The sample needs cwva-py 5.1.6 or later: before that, cwva-py's gallery shows none of its works. It has its own folder and its own sandbox, and every page says SAMPLE. Its profile has no entry form yet: open its red card and choose the fields, as [Bringing in an existing collection](existing-collection.md) describes. Until you do, `gate_baseline.py` reports that one thing: a profile without its `ops:template`. Unset `CWVA_DASHBOARD_CONFIG` to go back to your own.
+It has its own folder and its own sandbox, and every page says SAMPLE. Its profile has no entry form yet: open its red card and choose the fields, as [Bringing in an existing collection](existing-collection.md) describes. Until you do, `gate_baseline.py` reports that one thing: a profile without its `ops:template`. Unset `CWVA_DASHBOARD_CONFIG` to go back to your own.
 
 ## Keeping the collection in git
 

@@ -15,8 +15,10 @@ pages, SPARQL included. Its requests still carry its own name in `Host`.
 
 So, on every request:
 
-1. **Host** must be a loopback name (`localhost`, `127.0.0.1`, `[::1]`, any
-   port) or one the deployment lists in `allowed_hosts`. Otherwise 421.
+1. **Host** must be a loopback name (`localhost`, `127.0.0.1`, `[::1]`) WITH the
+   port the server is listening on, or a name the deployment lists in
+   `allowed_hosts`. Otherwise 421. This is the rule in `tests/shared/host.json`,
+   shared with cwva-py; the port comes from the ASGI scope's `server`.
 2. For anything but GET, HEAD and OPTIONS: **Sec-Fetch-Site**, when the browser
    sends it, must be `same-origin` or `none`, and **Origin**, when present, must
    be this very origin (scheme, host and port), so the cwva-py view on another
@@ -34,10 +36,28 @@ from __future__ import annotations
 
 import json
 
-__all__ = ["RequestGuard", "LOOPBACK_HOSTS"]
+__all__ = ["RequestGuard", "LOOPBACK_HOSTS", "allowed_host"]
 
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 _SAFE = {"GET", "HEAD", "OPTIONS"}
+
+
+def allowed_host(host, port) -> bool:
+    """Is ``host`` (a Host header) a loopback name with exactly ``port``?
+
+    `localhost:8100`, `127.0.0.1:8100` and `[::1]:8100` on 8100; never without
+    the port, on another port, or under any other name (host.json).
+    """
+    if not host or port is None:
+        return False
+    text = str(host).strip().lower()
+    if text.startswith("["):
+        name, _, rest = text.partition("]")
+        name, rest = name + "]", rest
+    else:
+        name, _, rest = text.rpartition(":") if text.count(":") == 1 else (text, "", "")
+        rest = ":" + rest if _ else ""
+    return name in LOOPBACK_HOSTS and rest == f":{port}"
 
 
 def _hostname(host: str) -> str:
@@ -51,7 +71,7 @@ def _hostname(host: str) -> str:
 class RequestGuard:
     def __init__(self, app, allowed_hosts=()):
         self.app = app
-        self.allowed = set(LOOPBACK_HOSTS) | {h.strip().lower() for h in allowed_hosts if h}
+        self.extra = {h.strip().lower() for h in allowed_hosts if h}
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -72,8 +92,9 @@ class RequestGuard:
         await self.app(scope, receive, send)
 
     def _refusal(self, scope, headers, host):
-        if _hostname(host) not in self.allowed:
-            return 421, (f"This dashboard answers only to localhost, not {host!r}. "
+        server = scope.get("server") or (None, None)
+        if not (allowed_host(host, server[1]) or _hostname(host) in self.extra):
+            return 421, (f"This dashboard answers only to localhost on its own port, not {host!r}. "
                          "If you reach it under another name on purpose, list that "
                          "name in `allowed_hosts` in its configuration.")
         if scope.get("method", "GET").upper() in _SAFE:

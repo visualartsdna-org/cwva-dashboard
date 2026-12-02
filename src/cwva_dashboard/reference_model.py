@@ -45,7 +45,7 @@ class ReferenceResult:
 
 def _get(url: str, opener=None) -> str:
     req = urllib.request.Request(url, headers={"Accept": "text/turtle",
-                                               "User-Agent": "cwva-dashboard"})
+                                               "User-Agent": "cwva-dashboard/1"})
     with (opener or urllib.request.urlopen)(req, timeout=_TIMEOUT_S) as resp:
         return resp.read().decode("utf-8")
 

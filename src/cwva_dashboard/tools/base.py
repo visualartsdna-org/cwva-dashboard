@@ -28,6 +28,8 @@ from urllib.parse import urlsplit
 
 from dataclasses import dataclass, field
 
+from .. import label_rule
+
 __all__ = ["Tool", "ToolError", "DispatchResult", "validate_args"]
 
 
@@ -145,6 +147,14 @@ def _check_scalar(key: str, value: Any, spec: dict) -> None:
         )
 
     fmt = spec.get("format")
+    if fmt == "label" and isinstance(value, str):
+        # The label rule shared with cwva-py (label_rule.py, RS-11). Checked on
+        # the value as it will be STORED: validate_args strips the surrounding
+        # spaces first, so an accidental trailing space is fixed, not refused.
+        why = label_rule.problem(value)
+        if why:
+            raise ToolError("bad_label", f"parameter {key!r}: {why}")
+        return
     if fmt is not None and isinstance(value, str):
         checker = _FORMAT_CHECKS.get(fmt)
         # An unknown format name is a schema-authoring error, not a caller error:
@@ -185,7 +195,8 @@ def validate_args(schema: dict, args: dict) -> dict:
 
     Enforces (deny-by-default): unknown-key refusal, required keys, `type`,
     `enum` (scalar, array `items`, and object-item `properties`), and `format`
-    (`date`, `duration`, `uri`). Author-
+    (`date`, `duration`, `uri`, and `label`: the shared label rule, applied to
+    the value stripped of surrounding spaces, which is what is returned). Author-
     supplied `default`s are trusted and not re-validated. `x-*` annotation keys
     (affordance hints resolved trusted-side) are ignored."""
     if not isinstance(args, dict):
@@ -208,6 +219,8 @@ def validate_args(schema: dict, args: dict) -> dict:
     for key, spec in props.items():
         if key in args:
             value = args[key]
+            if spec.get("format") == "label" and isinstance(value, str):
+                value = value.strip()
             _check_scalar(key, value, spec)
             # A closed set on an array field lives on `items`; enforce each
             # element, or the array's enum would be a silent hole while the

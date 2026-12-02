@@ -37,7 +37,7 @@ You are helping someone install, run, troubleshoot or use the CWVA dashboard, th
 |---|---|---|
 | WSL2 (Windows only) | `wsl --status` in PowerShell | a default distribution, version 2 |
 | Python | `python3 --version` | 3.11 or later |
-| cwva-py | `grep VERSION ~/cwva-py/main/server.py` | 5.1.4 or later; 5.1.6 for the sample; 5.2.0 to show records under their own domain |
+| cwva-py | `grep VERSION ~/cwva-py/main/server.py` | 5.1.8 or later, the latest recommended; 5.2.0 to show records under their own domain |
 | Dashboard installed | `python -c "import cwva_dashboard; print(cwva_dashboard.__version__)"` in the dashboard's `.venv` | a version number |
 | Configuration | `python -c "from cwva_dashboard import config as c; print(c.domain(c.load_config()))"` | their domain, not an error |
 | Sandbox made | `python scripts/sync_shadow_to_qa.py --adopt` | ends `adopted as baseline: <id>` |

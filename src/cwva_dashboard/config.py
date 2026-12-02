@@ -191,9 +191,21 @@ def target_layout(target_cfg: dict):
     the default. Layout translation is **reader-side** (CE_DESIGN §3.6): sync
     copies SOT relpaths verbatim, so the QA tree adopts the target's layout and
     everything addressing it resolves through this map, not a module constant."""
-    from .promotion.layout import Layout
+    from .promotion.layout import MIRROR_LAYOUT, Layout
 
-    return Layout.from_map(target_cfg.get("mirror_layout"))
+    mapping = target_cfg.get("mirror_layout") or {}
+    missing = sorted(set(MIRROR_LAYOUT) - set(mapping))
+    if missing:
+        # A configured target names EVERY kind (cross-review R2-12). The map
+        # used to be overlaid on the built-in one kind by kind, and the built-in
+        # one is not cwva-py's layout, so a map that left out `provenance_ttl`
+        # put provenance at content/ttl/provenance, where cwva-py never looks,
+        # without a word.
+        raise ValueError(
+            "the source-of-truth target's `mirror_layout` must name every kind; "
+            f"missing: {', '.join(missing)}. Copy the full map from "
+            "config/examples/folder.rson (or git.rson, gcp.rson) and adjust it.")
+    return Layout.from_map(mapping)
 
 
 def active_layout(cfg: dict):
@@ -294,12 +306,19 @@ def instances(cfg: dict) -> dict:
     from .instances import InstanceTarget
 
     block = cfg.get("instances") or {}
-    targets = [
-        InstanceTarget(name=t["name"], url=t["url"], tag=t.get("tag", ""),
-                       api=t.get("api", "py"))
-        for t in (block.get("targets") or [])
-        if t.get("name") and t.get("url")
-    ]
+    targets = []
+    for t in block.get("targets") or []:
+        if not (t.get("name") and t.get("url")):
+            continue
+        if t.get("api", "py") != "py":
+            # The Groovy server is retired (RS-1). A config that still lists one
+            # must not stop the dashboard starting: the target is left off
+            # Monitoring and the console says why, once.
+            print(f"[dashboard] instance {t['name']!r} declares api={t.get('api')!r}; "
+                  "only cwva-py servers are supported now, so it is left off "
+                  "Monitoring. Remove it from `instances.targets`.", flush=True)
+            continue
+        targets.append(InstanceTarget(name=t["name"], url=t["url"], tag=t.get("tag", "")))
     return {
         "targets": targets,
         "secrets_path": block.get("secrets_path") or "~/.secrets.rson",

@@ -42,6 +42,7 @@ import re
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS, XSD
 
+from .. import label_rule
 from .base import Tool, ToolError
 # IMPORTED AT MODULE LEVEL, and that is load-bearing. Tool handlers run inside
 # the Landlock-confined worker, which may read `sys.prefix` and /usr but NOT the
@@ -873,7 +874,15 @@ def write_instance(fileops, path: str, values: dict, file_kinds: dict | None = N
             said[part["key"]].strip() != str(part["value"]).strip()
             for part in field.get("parts") or []
         )
-        if (str(raw).strip() == str(field["value"]).strip() and not parts_changed
+        # A LABEL is compared exactly. Stripping both sides made removing a
+        # stored trailing space look like no change, so the old label, space
+        # and all, was copied back: Rick's edit of "Middle Distance Shadow in
+        # Landscape " was saved and distributed twice without effect
+        # (2026-12-02). Other fields keep the loose comparison, which absorbs a
+        # widget's round-trip whitespace.
+        same = (str(raw) == str(field["value"]) if pred == RDFS.label
+                else str(raw).strip() == str(field["value"]).strip())
+        if (same and not parts_changed
                 and not _mis_stored(field, old, subject, pred, prefixes)):
             # UNTOUCHED: copy the objects across exactly as they were, rather
             # than re-deriving them from their own rendering. Round-tripping a
@@ -885,7 +894,7 @@ def write_instance(fileops, path: str, values: dict, file_kinds: dict | None = N
                 if isinstance(o, BNode):
                     _copy_subtree(new, old, o)
             continue
-        if str(raw).strip() == str(field["value"]).strip() and not parts_changed:
+        if same and not parts_changed:
             # MIS-STORED, and therefore not untouched. Said out loud at the
             # review, because a save the user thinks changed nothing has just
             # changed one field and they are about to distribute it.
@@ -898,6 +907,16 @@ def write_instance(fileops, path: str, values: dict, file_kinds: dict | None = N
         if not str(raw).strip():
             dropped.append(field["curie"])
             continue
+
+        if pred == RDFS.label and field["kind"] != "bnode_label":
+            # The shared label rule (label_rule.py), at the field where the user
+            # can fix it. Surrounding spaces are trimmed rather than refused,
+            # which is also how a stored label with a trailing space is
+            # corrected: by editing it.
+            raw = str(raw).strip()
+            why = label_rule.problem(raw)
+            if why:
+                raise ToolError("bad_label", f"{field['curie']}: {why}")
 
         if field["kind"] == "bnode_label":
             originals = [o for o in old.objects(subject, pred) if isinstance(o, BNode)]

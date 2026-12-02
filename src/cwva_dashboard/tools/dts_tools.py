@@ -23,6 +23,7 @@ from ..dts.grounding import Grounding, Neighbour, attach_grounding
 from ..dts.state import (THE, clear_status, read_stamps, status_node,
                          write_stamp)
 from .record_tools import bind_standard
+from .. import label_rule
 from .base import Tool, ToolError
 
 __all__ = ["build_dts_tools"]
@@ -96,8 +97,14 @@ def _write_concepts(fileops, concepts=None, dest=None, src_entity="", agent="",
         if not uri:
             raise ToolError("missing_required", f"a concept has no uri: {spec}")
         s = URIRef(uri)
+        label = str(spec.get("label") or "").strip()
+        why = label_rule.problem(label)
+        if why:
+            # Proposals are checked when they are made (dts/derive.py); this is
+            # the backstop, so no route writes a concept cwva-py would flag.
+            raise ToolError("bad_label", f"concept {uri}: {why}")
         g.add((s, RDF.type, SKOS.Concept))
-        g.add((s, RDFS.label, Literal(str(spec.get("label") or ""))))
+        g.add((s, RDFS.label, Literal(label)))
         for alt in spec.get("alt_labels") or []:
             g.add((s, SKOS.altLabel, Literal(str(alt))))
         if spec.get("definition"):

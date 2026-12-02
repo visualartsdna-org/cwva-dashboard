@@ -47,8 +47,9 @@ __all__ = ["MIRROR_LAYOUT", "SCRATCH", "Layout", "mirror_path"]
 # Scratch composition area inside the sandbox, outside the mirrored tree.
 SCRATCH = "stage"
 
-# kind -> mirror-relative folder. Default = cwvaServer-py disk layout
-# (config/serverCwva.rson); move to config per target.
+# kind -> mirror-relative folder: the built-in map, for TEST FIXTURES only. It is
+# not cwva-py's documented layout (content/data, not content/ttl/data); every
+# configured target states its own complete map (config.target_layout, R2-12).
 MIRROR_LAYOUT: dict[str, str] = {
     "work_ttl": "content/ttl/data",
     "entity_ttl": "content/ttl/data",
@@ -84,8 +85,9 @@ class Layout:
 
     @classmethod
     def from_map(cls, mapping: Mapping[str, str] | None) -> "Layout":
-        """A target's map, overlaid on the default so a partial config is legal —
-        a target that only relocates ``model_ttl`` need not restate the rest."""
+        """A map overlaid on the built-in one. Partial maps are for test
+        fixtures only: a configured target must name every kind, and
+        `config.target_layout` refuses one that does not (R2-12)."""
         return cls(dict(MIRROR_LAYOUT) | dict(mapping or {}))
 
     def dir(self, kind: str) -> str:

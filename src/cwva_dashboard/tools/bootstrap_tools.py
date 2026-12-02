@@ -686,7 +686,7 @@ def build_bootstrap_tools(domain: str, *, model=None, layout=None,
                 "type": "object",
                 "properties": {
                     "type": type_spec,
-                    "name": {"type": "string", "description": "The artist's name (rdfs:label + foaf:name)."},
+                    "name": {"type": "string", "format": "label", "description": "The artist's name (rdfs:label + foaf:name)."},
                     "email": {"type": "string", "description": "Optional contact address (foaf:mbox)."},
                     "homepage": {"type": "string", "description": "Optional site (foaf:homepage)."},
                     "brand": {
@@ -784,7 +784,7 @@ def build_bootstrap_tools(domain: str, *, model=None, layout=None,
             input_schema={
                 "type": "object",
                 "properties": {
-                    "label": {"type": "string",
+                    "label": {"type": "string", "format": "label",
                               "description": "What the card will say, e.g. 'Watercolor materials profile'."},
                     "artist": _artist_field("Whose profile this is.", True),
                     "template_type": template_type_spec,
@@ -839,7 +839,7 @@ def build_bootstrap_tools(domain: str, *, model=None, layout=None,
                 "properties": {
                     "guid": {"type": "string", "x-hidden": True,
                              "description": "The profile being edited."},
-                    "label": {"type": "string",
+                    "label": {"type": "string", "format": "label",
                               "description": "What the card will say, e.g. 'Watercolor materials profile'."},
                     "template_type": template_type_spec,
                     "unit_code": {

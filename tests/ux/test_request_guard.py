@@ -68,9 +68,16 @@ def test_a_rebinding_host_is_refused_even_for_reading(c, host):
     assert r.status_code == 421 and "allowed_hosts" in r.text
 
 
-@pytest.mark.parametrize("host", ["localhost:8100", "127.0.0.1:8102", "[::1]:8100", "localhost"])
+@pytest.mark.parametrize("host", ["localhost:8100", "127.0.0.1:8100", "[::1]:8100",
+                                  "LOCALHOST:8100"])
 def test_the_dashboard_still_answers_to_its_own_names(c, host):
     assert c.get("/", headers={"Host": host}).status_code == 200
+
+
+@pytest.mark.parametrize("host", ["localhost", "localhost:8102", "127.0.0.1:80"])
+def test_its_own_names_on_another_port_or_none_are_refused(c, host):
+    """The port is the served one (tests/shared/host.json, settled in L-0083)."""
+    assert c.get("/", headers={"Host": host}).status_code == 421
 
 
 def test_its_own_pages_still_work(c):

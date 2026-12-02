@@ -2839,6 +2839,9 @@ _INSTANCES_SCRIPT = """<script>
   function summarize(r) {
     var nl = String.fromCharCode(10);
     var warn = r.warning ? nl + nl + r.warning : '';
+    if (r.busy) {
+      return 'not started: ' + r.error + warn;
+    }
     if (!r.ok) {
       return 'FAILED after ' + r.elapsed_ms + 'ms: ' + (r.error || 'unknown') + warn;
     }
@@ -2857,7 +2860,7 @@ _INSTANCES_SCRIPT = """<script>
       .then(function (body) {
         var r = (body.results || [])[0];
         if (!r) { show(name, body.error || 'no result', 'err'); return; }
-        show(name, summarize(r), r.ok ? (r.warning ? 'warn' : 'ok') : 'err');
+        show(name, summarize(r), r.busy ? 'warn' : (r.ok ? (r.warning ? 'warn' : 'ok') : 'err'));
         noteRefreshed(name, r.last_refresh);
       })
       .catch(function (e) { show(name, 'request failed: ' + e, 'err'); });

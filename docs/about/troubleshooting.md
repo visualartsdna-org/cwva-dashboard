@@ -42,6 +42,14 @@ The first sync fetches them from `reference_model` only into empty folders, and 
 
 The first query after a restart reads every record in the sandbox, and that can exceed the per-minute file limit the confined worker has. What was read is kept, so try again in a minute; after that, queries are quick. If it happens in ordinary use, raise `quotas.max_ops_per_minute` in the configuration.
 
+## Monitoring says a refresh failed, but it worked
+
+With cwva-py 5.1.8 or earlier and no bucket, a refresh reloads the data and then answers with an error. Upgrade cwva-py to 5.1.9 or later. "A refresh is already in progress" is not a failure: another dashboard, or another click, started one on that server first; wait for it to finish.
+
+## A label is refused
+
+Every label (a work's title, an entity's name, a concept, an artist, a profile) follows one rule, the same in cwva-py: 1 to 100 characters, not beginning or ending with a space, no `<`, no line breaks or tabs. Accented letters, quotes and other punctuation are fine. Spaces at either end of a label you type are removed for you.
+
 ## A banner is missing
 
 Only an installation that runs two dashboards labels them, through `environment`; with one, there is no banner. If you do run two and a page has none, treat it as the real collection until you know otherwise. Reports and converted documents never carry one: they are documents, not pages of the dashboard.
