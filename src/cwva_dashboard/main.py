@@ -305,6 +305,7 @@ def create_app(
     promotion_driver=None,
     inbox=None,
     ttl_load=None,
+    allowed_hosts=None,
     sites=None,
     site_fetcher=None,
     domain=None,
@@ -496,6 +497,15 @@ def create_app(
 
         app.add_middleware(EnvironmentBanner, label=env["label"],
                            colour=env.get("colour", ""))
+
+    # Refuse what another web page sent (ux/request_guard.py, R1-10). Added LAST
+    # so it runs FIRST, before the banner or any route. A pinned sandbox is the
+    # test and embedding path, whose client calls itself "testserver".
+    from .ux.request_guard import RequestGuard
+
+    hosts_val = list(allowed_hosts) if allowed_hosts is not None else (
+        cfgmod.allowed_hosts(cfg) if cfg else ["testserver"])
+    app.add_middleware(RequestGuard, allowed_hosts=hosts_val)
 
     app.state.dash = dash
     app.state.viewer = viewer
@@ -4819,20 +4829,15 @@ def create_app(
             environment=request.app.state.environment.get("label", ""),
         ))
 
-    @app.api_route("/api/refresh", methods=["GET", "POST"])
+    @app.post("/api/refresh")
     async def server_refresh(request: Request, detail: int = 0) -> JSONResponse:
         """Server refresh — the other half of every workflow's tail.
 
-        **GET, because that is the signal in practice.** The refresh signal comes
-        from the existing server today and will be issued by this dashboard
-        later, including to itself; matching the established convention matters
-        more than HTTP purity here. POST is kept as well, so a caller that
-        prefers the correct verb for a mutating call is not forced into GET.
-
-        The trade worth knowing: a mutating GET can be triggered by anything
-        that follows links — a browser prefetch, a crawler. The app binds to
-        localhost for a single user, so the exposure is small, but that is why
-        POST remains available.
+        **POST only, since 2026-12-02.** It once answered GET as well, because
+        that was the Groovy server's convention; but a GET that changes things
+        can be triggered by anything that fetches a URL, and an `<img>` on any
+        page open in the browser would have discarded every draft (R1-10). The
+        Groovy server is retired, so nothing needs the GET.
 
         Returns ``{"status": "OK"}``. ``?detail=1`` adds what actually happened,
         since a refresh that silently half-worked is the failure mode.

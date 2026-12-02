@@ -406,6 +406,7 @@ For a folder or a repository, only the folders the layout names belong to the da
 
 #### Servers and previews
 
+- **`allowed_hosts`** (optional): the dashboard answers only when reached as `localhost`, `127.0.0.1` or `[::1]`, so that another web site cannot read it through a name that points at your computer. If you reach it under another name on purpose, such as through an SSH tunnel or a hosts-file alias, list that name here.
 - **`instances.targets`**: the cwva-py servers on the **Monitoring** page, each with a name, a tag and its address; usually just your own, `http://localhost:8081`. Refreshing a server is authorised by a phrase both the server and the dashboard read from `~/.secrets.rson`, as `{"secrets": {"phrase": "..."}}`: set it once, as cwva-py's README describes.
 - **`viewer`**: the **cwva-py view**: where cwva-py is checked out, which Python runs it (by default cwva-py's own `.venv`), and its port (8091; not the one your normal cwva-py uses).
 

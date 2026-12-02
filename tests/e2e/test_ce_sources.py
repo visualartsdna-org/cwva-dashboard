@@ -112,7 +112,7 @@ def test_an_entry_reaches_the_source_of_truth(tmp_path, kind):
     sot, cfg_path, cfg, layout, _r = _setup(tmp_path, kind)
     app = create_app(config_path=str(cfg_path), enforce_landlock=False,
                      audit_path=tmp_path / "audit.jsonl")
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://localhost:8100") as c:
         assert app.state.promotion_driver is not None, "the target was not built"
         html = c.get("/rdf/entry").text
         guid = re.search(r'name="guid" value="([^"]+)"', html).group(1)

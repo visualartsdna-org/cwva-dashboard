@@ -47,7 +47,7 @@ def _app(tmp_path, developer: bool):
 
 
 def test_a_ce_hub_has_no_developer_extras(tmp_path):
-    with TestClient(_app(tmp_path, developer=False)) as c:
+    with TestClient(_app(tmp_path, developer=False), base_url="http://localhost:8100") as c:
         hub = c.get("/").text
         assert "QA Backup" not in hub and "<!-- DEVELOPER -->" not in hub
         assert "Preview Staged" in hub and "Refresh" in hub  # these a CE user needs
@@ -55,7 +55,7 @@ def test_a_ce_hub_has_no_developer_extras(tmp_path):
 
 
 def test_a_developer_hub_keeps_them(tmp_path):
-    with TestClient(_app(tmp_path, developer=True)) as c:
+    with TestClient(_app(tmp_path, developer=True), base_url="http://localhost:8100") as c:
         assert "QA Backup" in c.get("/").text
 
 

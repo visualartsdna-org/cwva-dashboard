@@ -2,6 +2,16 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.0.4 (2026-12-02)
+
+A security fix. Nothing to do beyond the usual upgrade, unless you reach the dashboard under a name other than `localhost`: then list that name in `allowed_hosts` (see [Configuration](docs/about/configuration.md)).
+
+**Fixed**
+
+- **Other web pages could make the dashboard act.** Any page open in the same browser could send it requests: write files into the sandbox, refresh it (discarding drafts), or delete records as drafts. It could not approve a distribution, but a file it planted would go out with your next approval. The dashboard now refuses requests sent from another site, including from the cwva-py view, and takes tool calls only as JSON.
+- **A page could read the dashboard through a name that points at your computer** (DNS rebinding). The dashboard now answers only to `localhost`, `127.0.0.1` and `[::1]`, and to names you list in `allowed_hosts`.
+- `/api/refresh` answers only POST. As a GET, an image on any page could trigger it.
+
 ## 1.0.3 (2026-11-29)
 
 Nothing to do beyond the usual upgrade.

@@ -37,6 +37,12 @@ not reach it either until a refresh.
 
 ---
 
+## Requests from other web pages are refused
+
+Every request passes `ux/request_guard.py` first (1.0.4). Any page open in the browser can send requests to `localhost`, so the dashboard answers only to the names `localhost`, `127.0.0.1` and `[::1]` (421 otherwise; list extra names in `allowed_hosts`), refuses a state-changing request whose `Origin` or `Sec-Fetch-Site` shows another site, including the cwva-py view on another port (403), and takes `/api/tool/…` only as `application/json` (415). A request with neither header, such as `curl` on this machine, is allowed.
+
+---
+
 ## Scripts — `python scripts/<name>`
 
 | command | what it does | blast radius |
@@ -160,7 +166,7 @@ Every writing form ends at the **Distribute review**: gates, preview, then
 
 | route | what it does |
 |---|---|
-| `GET /api/refresh` | **sync SOT→QA, adopt it, reload ontology + registries.** `?detail=1` for evidence |
+| `POST /api/refresh` | (POST only since 1.0.4) **sync SOT→QA, adopt it, reload ontology + registries.** `?detail=1` for evidence |
 | `GET /api/health` | sandbox root, Landlock state, tool list |
 | `GET /api/tools` | every registry tool's schema (what the forms render from) |
 | `GET /api/workflow-state` | the standing-query panel's data |

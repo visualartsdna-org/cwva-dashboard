@@ -210,6 +210,13 @@ def active_layout(cfg: dict):
     return target_layout(target) if target else Layout.default()
 
 
+def allowed_hosts(cfg: dict) -> list:
+    """Extra names the dashboard answers to, beyond localhost, 127.0.0.1 and
+    [::1] (ux/request_guard.py). Empty by default: a name another site controls
+    is how DNS rebinding reads a local server."""
+    return [str(h) for h in ((cfg or {}).get("allowed_hosts") or [])]
+
+
 def ttl_load(cfg: dict) -> str | None:
     """The staging folder Load TTL reads (`ttl_load.py`), or None: no card and
     no route. Off unless set, because it is the developer's way in for records

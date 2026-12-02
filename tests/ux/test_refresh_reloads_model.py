@@ -99,7 +99,7 @@ def test_refresh_brings_a_new_class_into_the_FORM(env):
     c, publish = env
     publish(ADDED, VOCAB % ("FirstPaper", "First Paper"))
 
-    assert c.get("/api/refresh").json() == {"status": "OK"}
+    assert c.post("/api/refresh").json() == {"status": "OK"}
 
     assert "Gouache" in _types(c.get("/rdf/entry").text)
 
@@ -115,7 +115,7 @@ def test_refresh_brings_it_into_DISPATCH_too(env):
     assert "Gouache" not in schema["inputSchema"]["properties"]["type"]["enum"]
 
     publish(ADDED, VOCAB % ("FirstPaper", "First Paper"))
-    c.get("/api/refresh")
+    c.post("/api/refresh")
 
     got = c.post(
         "/api/tool/record.check_uniqueness", json={"label": "x", "type": "Gouache"}
@@ -132,7 +132,7 @@ def test_form_and_dispatch_agree_after_a_refresh(env):
     enforces — before and after a reload."""
     c, publish = env
     publish(ADDED, VOCAB % ("FirstPaper", "First Paper"))
-    c.get("/api/refresh")
+    c.post("/api/refresh")
 
     offered = [t for t in _types(c.get("/rdf/entry").text) if t]
     enforced = next(
@@ -150,7 +150,7 @@ def test_refresh_reloads_the_vocabulary_too(env):
     assert [x["value"] for x in before] == ["the:FirstPaper"]
 
     publish(BASE_MODEL, VOCAB % ("SecondPaper", "Second Paper"))
-    c.get("/api/refresh")
+    c.post("/api/refresh")
 
     after = c.get("/api/affordance/vocabulary/papers").json()["candidates"]
     assert [x["value"] for x in after] == ["the:SecondPaper"]
@@ -162,12 +162,12 @@ def test_refresh_reports_what_it_did(env):
     c, _publish = env
 
     # The signal's own contract: plain success, nothing to parse.
-    plain = c.get("/api/refresh")
+    plain = c.post("/api/refresh")
     assert plain.status_code == 200 and plain.json() == {"status": "OK"}
 
     # ?detail=1 for a human debugging it — a refresh that silently half-worked
     # is the failure mode, so the evidence stays available.
-    body = c.get("/api/refresh?detail=1").json()
+    body = c.post("/api/refresh?detail=1").json()
     assert body["status"] == "OK"
     assert body["reloaded"]["registry_rebuilt"] is True
     assert body["reloaded"]["worker_reloaded"] is True
@@ -180,7 +180,7 @@ def test_a_broken_ontology_does_not_kill_the_worker(env):
     c, publish = env
     publish("this is not turtle {{{", VOCAB % ("FirstPaper", "First Paper"))
 
-    body = c.get("/api/refresh?detail=1").json()
+    body = c.post("/api/refresh?detail=1").json()
 
     assert body["reloaded"]["worker_reloaded"] is True  # rebuild survived
     assert c.get("/api/health").json()["tools"], "worker still answering"
@@ -191,7 +191,7 @@ def test_refresh_is_a_GET_and_says_only_OK(env):
     the existing server uses and the one this dashboard will issue to itself."""
     c, _publish = env
 
-    r = c.get("/api/refresh")
+    r = c.post("/api/refresh")
 
     assert r.status_code == 200
     assert r.json() == {"status": "OK"}

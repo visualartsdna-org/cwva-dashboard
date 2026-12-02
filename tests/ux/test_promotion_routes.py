@@ -119,7 +119,7 @@ def test_refresh_is_drivable(app_env):
     token = client.post("/api/promotion/preview", json={}).json()["token"]
     client.post("/api/promotion/approve", json={"token": token})
 
-    r = client.get("/api/refresh")
+    r = client.post("/api/refresh")
 
     assert r.status_code == 200
     assert r.json() == {"status": "OK"}
@@ -137,7 +137,7 @@ def test_routes_503_when_no_target_is_configured(tmp_path):
     )
     with TestClient(app) as client:
         assert client.post("/api/promotion/preview", json={}).status_code == 503
-        assert client.get("/api/refresh").status_code == 503
+        assert client.post("/api/refresh").status_code == 503
 
 
 # -- discard work in progress ------------------------------------------------
