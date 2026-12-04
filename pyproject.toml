@@ -21,10 +21,18 @@ dependencies = [
     "pyshacl>=0.25",
     "owlrl>=6.0",  # RDFS materialization for TCAP navigation (hard dep, §7.2/TCAP)
     # Dashboard web app (Phase 4.5). Versions tracked to cwva_core.
-    "fastapi>=0.111",
+    # Capped below 0.142 (dashboard 1.0.6, 2026-12-04): FastAPI 0.142 added
+    # built-in telemetry that calls opentelemetry's get_logger with arguments
+    # opentelemetry-api 1.46 does not take, so EVERY request answered 500 on a
+    # fresh install. Lift the cap only after a fresh install passes the tests.
+    "fastapi>=0.111,<0.142",
     "uvicorn[standard]>=0.29",
     # Ported utility functions (Phase 4.5): image ops + markdown render.
     "Pillow>=10.0",
+    # The QR code every new work cites (image.qrcode). Undeclared until 1.0.6:
+    # present on the developer's machine, absent on a fresh install, where the
+    # asset gate then refused every new work for its missing QR image.
+    "qrcode>=7.0",
     "mistune>=3.0",
     # Lexical matching (CE_DESIGN §6): concept dedup + updateWorkOnSite titles.
     "rapidfuzz>=3.0",

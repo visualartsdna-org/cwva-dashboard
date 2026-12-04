@@ -2,6 +2,21 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.0.6 (2026-12-04)
+
+Fixes for a fresh install, found by installing both projects from scratch. If an existing installation works, nothing changes for it; upgrading is still recommended, and `pip install -e .` picks up the corrected dependencies.
+
+**Fixed**
+
+- **Every page answered "Internal Server Error" on a fresh install.** FastAPI 0.142 and later fail with the current OpenTelemetry library on every request. The dashboard now requires a FastAPI below 0.142 until that is fixed upstream.
+- **No new work could be published on a fresh install**: the `qrcode` package, which makes the QR code every work cites, was never listed as a dependency, so the QR image was never made and the check before publishing refused the work.
+- **Copying an example configuration**, as Installing says (`cp config/examples/folder.rson config/config.rson`), left it pointing at a base file that was not there. It now finds `base.rson` from either place.
+- **The first sync of a completely empty collection** stopped with "nothing to commit" before fetching the ontology and thesaurus. It now records an empty starting point and continues.
+
+**Documentation**
+
+- The README and *What the dashboard is* say plainly that every CWVA deployment should pair cwva-py with the dashboard.
+
 ## 1.0.5 (2026-12-02)
 
 Fixes from a review of how the dashboard and cwva-py work together. cwva-py 5.1.8 is now the minimum; 5.1.9 is recommended, and the dashboard uses what it adds when it is there.

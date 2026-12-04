@@ -39,7 +39,6 @@ from pathlib import Path
 from cwva_dashboard import config as cfgmod
 from cwva_dashboard.promotion.qa_git import QAGit
 from cwva_dashboard.sot_sync.runner import sync_into_qa
-from cwva_dashboard.sot_sync.sync import adopt_external
 
 # No --config and no CWVA_DASHBOARD_CONFIG: this installation's own config
 # (config/config.rson, else the developer's dashboard.rson), resolved by
@@ -154,8 +153,12 @@ def main(argv: list[str]) -> int:
 
     label = "shadow" if is_shadow else "source of truth"
     if adopt:
-        sha = adopt_external(QAGit(root=qa_root),
-                             message=f"qa: adopt {label} baseline")
+        # A brand-new collection holds nothing yet, and an empty baseline is
+        # still a baseline: committed as such, so the reference fetch below
+        # runs and lands as drafts (1.0.6; "nothing to commit" stopped here).
+        qa_git = QAGit(root=qa_root)
+        sha = qa_git.commit(f"qa: adopt {label} baseline",
+                            allow_empty=not qa_git.uncommitted_paths())
         print(f"\nadopted as baseline: {sha[:12]}")
 
     # A new collection has no ontology or thesaurus, and no form works without

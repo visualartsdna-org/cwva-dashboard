@@ -102,8 +102,12 @@ def load_config(path: str | os.PathLike[str] = DEFAULT_CONFIG_PATH,
     guises. So an overlay names what it changes and inherits the rest.
 
     Dicts merge recursively; anything else in the overlay replaces what the base
-    said. `"extends"` is resolved relative to the overlay's own directory, and a
-    cycle raises rather than recursing forever.
+    said. `"extends"` is resolved relative to the overlay's own directory, then,
+    if nothing is there, the repository's `config/` folder, and a cycle raises
+    rather than recursing forever. The fallback is what lets a user copy
+    `config/examples/folder.rson` to `config/config.rson`, as Installing says:
+    its `"../base.rson"` means the same file from either place (1.0.6; the copy
+    failed with FileNotFoundError before).
     """
     if not _seen:
         path = resolve_config_path(path)
@@ -115,6 +119,10 @@ def load_config(path: str | os.PathLike[str] = DEFAULT_CONFIG_PATH,
     if here in _seen:
         raise ValueError(f"config extends itself: {' -> '.join(str(p) for p in _seen)}")
     base_path = here.parent / str(base_name)
+    if not base_path.exists():
+        fallback = CONFIG_DIR / Path(str(base_name)).name
+        if fallback.exists():
+            base_path = fallback
     return _merge(load_config(base_path, _seen + (here,)), cfg)
 
 

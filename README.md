@@ -2,9 +2,11 @@
 
 A workspace for preparing a VisualArtsDNA art collection before it is published: the companion to [cwva-py](https://github.com/visualartsdna-org/cwvaServer-py), which shows the collection on the web. Enter works with their images and dimensions, annotate them with the paints and techniques used, record where each original is kept, attach and analyse written criticism with an AI model's help, and publish each change only after reviewing exactly what it does.
 
+A CWVA deployment has two parts, and every deployment should have both: cwva-py publishes the collection, and this dashboard is where it is made and kept right.
+
 **New here? Open [START_HERE.md](START_HERE.md)**: read it yourself, or give it to an AI assistant such as Claude and ask it to help you install the dashboard.
 
-Version 1.0.5 ([what changed](CHANGELOG.md)). Runs on Linux, or Windows 11 through WSL2.
+Version 1.0.6 ([what changed](CHANGELOG.md)). Runs on Linux, or Windows 11 through WSL2.
 
 ## What it is
 

@@ -60,7 +60,7 @@ The operations reference, `docs/OPERATIONS.md` in the repository, lists every pa
 
 ## What the dashboard is
 
-The CWVA dashboard is a workspace for preparing visual-arts data before it is published. It is the companion to **cwva-py**, the server that publishes a VisualArtsDNA collection on the web: cwva-py shows the collection, and the dashboard is where the collection is made and kept in order.
+The CWVA dashboard is a workspace for preparing visual-arts data before it is published. It is the companion to **cwva-py**, the server that publishes a VisualArtsDNA collection on the web: cwva-py shows the collection, and the dashboard is where the collection is made and kept in order. Every CWVA deployment should include both: cwva-py can serve hand-written files, but they get none of the dashboard's checks or its review before publishing.
 
 ### What it is for
 
