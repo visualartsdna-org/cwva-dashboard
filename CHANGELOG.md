@@ -2,6 +2,18 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.0.7 (2026-12-07)
+
+Nothing to do beyond the usual upgrade.
+
+**Fixed**
+
+- **The hub (Content) was slow to open**, because two cards re-read every record on each visit. Their answers are now kept until a record file changes, so an unchanged collection opens the hub in a fraction of a second, and a change still shows at once.
+
+**Added**
+
+- The audit log records how long each tool call took (`elapsed_ms`), so a slow page can be traced to the call behind it.
+
 ## 1.0.6 (2026-12-04)
 
 Fixes for a fresh install, found by installing both projects from scratch. If an existing installation works, nothing changes for it; upgrading is still recommended, and `pip install -e .` picks up the corrected dependencies.

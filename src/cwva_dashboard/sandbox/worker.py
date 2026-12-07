@@ -27,6 +27,7 @@ decide whether that is acceptable.
 from __future__ import annotations
 
 import json
+import time
 import os
 import socket
 from typing import Any
@@ -109,7 +110,16 @@ def serve_worker(
         def audit(op: str, args: dict, outcome: str) -> None:
             events.append({"op": op, "args": args, "outcome": outcome})
 
+        started = time.monotonic()
         dr = registry.dispatch(req.get("tool"), req.get("args") or {}, fileops, audit=audit)
+        # How long the tool itself took, inside the worker (excluding any wait
+        # for the dispatch lock), on the tool's own audit entry: the hub took
+        # 8 s in production and nothing recorded where (2026-12-07).
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        for ev in reversed(events):
+            if ev["op"] == req.get("tool"):
+                ev["elapsed_ms"] = elapsed_ms
+                break
         _send(
             sock,
             {
@@ -194,7 +204,8 @@ class WorkerClient:
         if self._audit is not None:
             for ev in resp.get("audit", []):
                 self._audit.record(
-                    ev["op"], ev.get("args", {}), ev.get("outcome", "ok"), actor=self._actor
+                    ev["op"], ev.get("args", {}), ev.get("outcome", "ok"), actor=self._actor,
+                    **({"elapsed_ms": ev["elapsed_ms"]} if "elapsed_ms" in ev else {}),
                 )
         return resp
 

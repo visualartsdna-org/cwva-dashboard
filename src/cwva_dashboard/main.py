@@ -32,6 +32,7 @@ from . import __version__
 from . import config as cfgmod
 from .audit import AuditLog, default_path as _default_audit_path
 from . import inbox as inbox_mod
+from .dir_memo import DirMemo
 from .identity import check_domain
 from .inbox import InboxError
 from .media import probe_duration
@@ -508,6 +509,7 @@ def create_app(
     app.add_middleware(RequestGuard, allowed_hosts=hosts_val)
 
     app.state.dash = dash
+    _HUB_MEMO = DirMemo()  # hub cards' answers, per unchanged folder
     app.state.viewer = viewer
     # The pieces a HEADLESS caller needs to compose the same workflows the
     # routes do (DTS runs headless first, by design). Published here rather
@@ -635,27 +637,30 @@ def create_app(
     def _dts_counts(app_) -> tuple:
         """(entities awaiting a step, documents with no entity).
 
-        Read from the store on every hub render, like the draft count. The
-        alternative is a cached number, and a queue surface whose number is
-        stale is worse than none — it is the thing the user is trusting to
-        know whether to look.
+        Derived from the store, never a stale number: a queue surface whose
+        count is wrong is worse than none. Remembered while the data folder is
+        unchanged (dir_memo.py), because recomputing it parsed every record on
+        every hub load, about 1.6 s of the 8 s the hub took (2026-12-07).
         """
-        from rdflib import Graph
-
-        from .dts.state import THE, state_of
-
-        graph = Graph()
         root = Path(app_.state.dash.sandbox_root)
-        for sub in ("work_ttl",):
-            for path in sorted((root / layout.dir(sub).strip("/")).rglob("*.ttl")):
+        folder = root / layout.dir("work_ttl").strip("/")
+
+        def compute():
+            from rdflib import Graph
+
+            from .dts.state import THE, state_of
+
+            graph = Graph()
+            for path in sorted(folder.rglob("*.ttl")):
                 try:
                     graph.parse(path, format="turtle")
                 except Exception:
                     continue
-        pending = sum(1 for s_ in set(graph.subjects(None, THE.AI))
-                      if state_of(graph, s_) != "complete")
-        documents = len(_dts_documents(graph))
-        return pending, documents
+            pending = sum(1 for s_ in set(graph.subjects(None, THE.AI))
+                          if state_of(graph, s_) != "complete")
+            return pending, len(_dts_documents(graph))
+
+        return _HUB_MEMO.get("dts-counts", folder, compute)
 
     def _draft_count(app_) -> int:
         idx = _drafts_for(app_)
@@ -902,9 +907,13 @@ def create_app(
         """
         from .profiles import load_from_dir
 
-        app_.state.profiles, app_.state.profiles_broken = load_from_dir(
-            Path(sandbox_root) / layout.dir("work_ttl")
-        )
+        # Remembered while the folder is unchanged (dir_memo.py): about 1.2 s
+        # of every hub load went here (2026-12-07). Any change to a record file
+        # changes the folder's signature, so a new or deleted profile shows at
+        # once, as the docstring requires.
+        folder = Path(sandbox_root) / layout.dir("work_ttl")
+        app_.state.profiles, app_.state.profiles_broken = _HUB_MEMO.get(
+            "profiles", folder, lambda: load_from_dir(folder))
         # A spec cached for a profile that has since changed or gone must not be
         # served from the shape it had.
         live = {str(p.uri).rstrip("/").rsplit("/", 1)[-1] for p in app_.state.profiles}
