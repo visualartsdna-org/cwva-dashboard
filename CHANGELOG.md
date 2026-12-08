@@ -2,6 +2,14 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.0.8 (2026-12-08)
+
+Nothing to do beyond the usual upgrade.
+
+**Fixed**
+
+- **The hub and the Workflows page were slow** (5 to 8 seconds on a full collection), because every visit worked out the whole workflow board again. The board's queries are now kept until a record file changes, and a query that two workflows share runs once. The hub no longer waits for the board at all: it appears at once and its Workflows card fills in a moment later.
+
 ## 1.0.7 (2026-12-07)
 
 Nothing to do beyond the usual upgrade.

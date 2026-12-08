@@ -229,12 +229,28 @@ def _age_days(since: datetime | None, now: datetime) -> float | None:
 
 
 def evaluate_board(config: BoardConfig, graph, *, ticks=None, skips=None, now=None,
-                   include_finished: bool = False, dispositions=None) -> dict:
+                   include_finished: bool = False, dispositions=None,
+                   query_hits=None) -> dict:
     """The board as plain data.
 
     ``ticks``: ``{ledger kind: {work IRI: iso timestamp}}`` — the manual
     steps' record. ``dispositions``: ``{work IRI: DI}``, shown under the name.
+    ``query_hits``: a dict to keep each query's hits in, by query text, which
+    the caller may hold across calls while the data is unchanged
+    (tools/workflow_tools.py). Without one, a query shared by two workflows is
+    still run once per call: both workflows run `annotated.sparql`, which on
+    the real collection took 1.8 s and 3.6 s (2026-12-08). The hits are only
+    read, never changed, so one copy serves every step that asks.
     """
+    memo = {} if query_hits is None else query_hits
+
+    def _hits_once(query):
+        if not query:
+            return {}
+        if query not in memo:
+            memo[query] = _hits(graph, query)
+        return memo[query]
+
     now = now or datetime.now(timezone.utc)
     ticks = ticks or {}
     skips = skips or {}
@@ -252,8 +268,8 @@ def evaluate_board(config: BoardConfig, graph, *, ticks=None, skips=None, now=No
             label = _var(row, "label")
             if label is not None and m["label"] is None:
                 m["label"] = str(label)
-        done_hits = {s.id: _hits(graph, s.query) for s in wf.steps}
-        started_hits = {s.id: _hits(graph, s.started_query) for s in wf.steps}
+        done_hits = {s.id: _hits_once(s.query) for s in wf.steps}
+        started_hits = {s.id: _hits_once(s.started_query) for s in wf.steps}
         closures = {s.id: _closure(s, wf) for s in wf.steps}
 
         rows = []

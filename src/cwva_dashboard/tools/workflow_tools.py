@@ -109,6 +109,30 @@ def _content_graph(fileops, content_dir: str) -> Graph:
     return g
 
 
+#: (root, dirs, provenance dir) -> (signature, merged graph, dispositions,
+#: {query text: hits}). One entry per sandbox, replaced when its folders change.
+_BOARD_MEMO: dict = {}
+
+
+def _folders_signature(fileops, folders) -> tuple | None:
+    """(folder, name, size, mtime_ns) for every .ttl in ``folders``, through
+    FileOps' own listing, or None while a file is too fresh to trust."""
+    now = time.time_ns()
+    out = []
+    for d in folders:
+        try:
+            entries = fileops.list_dir(d)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        for e in entries:
+            if not (e.is_file and e.name.endswith(".ttl")):
+                continue
+            if e.mtime_ns > now - 5 * _RACY_WINDOW_NS:
+                return None
+            out.append((d, e.name, e.size, e.mtime_ns))
+    return tuple(sorted(out))
+
+
 def _evict_stale(root: str, content_dir: str, live: set) -> None:
     stale = [
         k
@@ -221,14 +245,30 @@ def build_board_tools(board=None, *, layout=None) -> list[Tool]:
                 for w in board.workflows for s in w.steps}
 
     def _board(fileops, include_finished=False):
-        g = Graph()
-        for d in dirs:
-            g += _content_graph(fileops, d)
-        prov = _content_graph(fileops, prov_dir) if prov_dir not in dirs else g
+        # The merged graph and every query's hits are kept while the record
+        # folders are unchanged (dir signature: name, size, mtime per file):
+        # evaluating the board's queries took 6 to 8 s on the real collection
+        # on every hub and Workflows load (2026-12-08). What depends on the
+        # CLOCK (ages, "idle over N days") and on the LEDGER (ticks, skips) is
+        # recomputed on every call, so a remembered board is never a stale one.
+        root = str(getattr(getattr(fileops, "_sb", None), "root", ""))
+        key = (root, tuple(dirs), prov_dir)
+        sig = _folders_signature(fileops, [*dirs, prov_dir])
+        hit = _BOARD_MEMO.get(key)
+        if sig is not None and hit is not None and hit[0] == sig:
+            _sig, g, dispositions, hits = hit
+        else:
+            g = Graph()
+            for d in dirs:
+                g += _content_graph(fileops, d)
+            prov = _content_graph(fileops, prov_dir) if prov_dir not in dirs else g
+            dispositions, hits = _dispositions(prov), {}
+            if sig is not None:
+                _BOARD_MEMO[key] = (sig, g, dispositions, hits)
         ledger = _load_ledger(fileops, LEDGER_PATH)
         return evaluate_board(board, g, ticks=_ticks(ledger), skips=_skips(ledger),
                               include_finished=bool(include_finished),
-                              dispositions=_dispositions(prov))
+                              dispositions=dispositions, query_hits=hits)
 
     def _mark(fileops, workflow, step, work, done=True):
         wf = board.workflow(workflow)

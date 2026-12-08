@@ -303,3 +303,27 @@ def render_board_card(board: Mapping[str, Any] | None, stall_days: int = 7) -> s
     return (f'<a href="workflows" class="card{" yellow" if stalled else ""}">'
             f'<div class="card-title">Workflows</div>'
             f'<div class="card-desc">{desc}</div></a>')
+
+
+def render_board_card_deferred() -> str:
+    """The Workflows card as a placeholder that fills itself in.
+
+    The hub used to compute the whole board before drawing anything, 5 to 8 s
+    on the real collection (2026-12-08). This draws an ordinary card at once and
+    swaps in the computed one when `/hub/workflows-card` answers; if that
+    fails, the placeholder stays, and it is still a working link.
+    """
+    return ("""<a href="workflows" class="card" id="workflowsCard">"""
+            """<div class="card-title">Workflows</div>"""
+            """<div class="card-desc">Where each work is in its workflow</div></a>"""
+            """<script>(function () {"""
+            """  fetch('/hub/workflows-card').then(function (r) {"""
+            """    return r.ok ? r.text() : null;"""
+            """  }).then(function (html) {"""
+            """    var el = document.getElementById('workflowsCard');"""
+            """    if (!html || !el) { return; }"""
+            """    var t = document.createElement('div'); t.innerHTML = html.trim();"""
+            """    var card = t.firstElementChild;"""
+            """    if (card) { card.id = 'workflowsCard'; el.replaceWith(card); }"""
+            """  }).catch(function () {});"""
+            """})();</script>""")

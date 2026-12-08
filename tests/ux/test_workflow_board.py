@@ -52,8 +52,8 @@ def _cell(page: str, step_label: str) -> str:
 
 
 def test_the_hub_card_counts_what_is_in_flight(client):
-    hub = client.get("/").text
-    card = re.search(r'<a href="workflows"[^>]*>.*?</a>', hub, re.S).group(0)
+    # The counted card arrives from /hub/workflows-card after the hub draws.
+    card = client.get("/hub/workflows-card").text
     assert "1 work in flight" in card
     assert "idle over 7 days" in card  # entered 11-04, nothing since
 
@@ -129,3 +129,28 @@ def test_the_dismissal_is_kept_in_the_ledger_with_its_reason(client, tmp_path):
         "workflow": "A", "step": "annotate", "work": W1, "reason": "a study"})
     ledger = (tmp_path / "qa" / ".qa" / "hygiene_ledger.ttl").read_text()
     assert '"board-skip:A:annotate"' in ledger and '"a study"' in ledger
+
+
+def test_the_hub_draws_without_computing_the_board(tmp_path, monkeypatch):
+    """The hub waited 5-8 s for the board before drawing anything (2026-12-08);
+    it now draws a placeholder and fetches the computed card afterwards."""
+    from fastapi.testclient import TestClient
+
+    from conftest import TEST_DOMAIN
+    from cwva_dashboard.main import create_app
+
+    root = tmp_path / "qa"
+    root.mkdir()
+    app = create_app(domain=TEST_DOMAIN, sandbox_root=root, enforce_landlock=False,
+                     audit_path=tmp_path / "audit.jsonl")
+    with TestClient(app) as c:
+        asked = []
+        real = app.state.dash.dispatch
+        monkeypatch.setattr(app.state.dash, "dispatch",
+                            lambda n, a: asked.append(n) or real(n, a))
+        hub = c.get("/").text
+        assert 'id="workflowsCard"' in hub and "/hub/workflows-card" in hub
+        assert "workflow.board" not in asked, "the hub must not wait for the board"
+        card = c.get("/hub/workflows-card")
+        assert card.status_code == 200 and 'href="workflows"' in card.text
+        assert "workflow.board" in asked

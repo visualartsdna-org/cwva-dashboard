@@ -548,6 +548,7 @@ def create_app(
         # Everything else about the page is still served exactly as authored.
         from .ux.dts_pages import render_dts_card
         from .ux.ttl_load_page import render_ttl_load_card
+        from .ux.board_page import render_board_card_deferred
         from .ux.forms import (
             render_bootstrap_cards,
             render_drafts_card,
@@ -572,7 +573,7 @@ def create_app(
             .replace("<!-- BOOTSTRAP-CARDS -->", render_bootstrap_cards())
             .replace("<!-- DTS-CARD -->", render_dts_card(*_dts_counts(app)))
             .replace("<!-- DRAFTS-CARD -->", render_drafts_card(_draft_count(app)))
-            .replace("<!-- WORKFLOWS-CARD -->", _workflows_card(app))
+            .replace("<!-- WORKFLOWS-CARD -->", render_board_card_deferred())
             .replace("<!-- VIEWER-CARD -->", _viewer_card(app))
             .replace("<!-- TTL-LOAD-CARD -->", render_ttl_load_card(bool(app.state.ttl_load)))
             .replace("<!-- CARD-MOVER-CONTENT -->", _card_mover(app, "content"))
@@ -623,6 +624,13 @@ def create_app(
 
         v = app_.state.viewer
         return render_viewer_card(v.status() if v is not None else None)
+
+    @app.get("/hub/workflows-card", response_class=HTMLResponse)
+    async def hub_workflows_card(request: Request) -> HTMLResponse:
+        """The hub's Workflows card, fetched after the hub has drawn: computing
+        the board can take seconds after a change, and the hub must not wait
+        for it (2026-12-08)."""
+        return HTMLResponse(await run_in_threadpool(_workflows_card, request.app))
 
     def _workflows_card(app_) -> str:
         from .ux.board_page import render_board_card
