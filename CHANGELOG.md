@@ -2,6 +2,14 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.0.9 (2026-12-08)
+
+Nothing to do beyond the usual upgrade.
+
+**Fixed**
+
+- **On an installation with an environment banner, the hub's first card showed the banner** in place of the Workflows card (from 1.0.8, which fills that card in after the hub appears).
+
 ## 1.0.8 (2026-12-08)
 
 Nothing to do beyond the usual upgrade.

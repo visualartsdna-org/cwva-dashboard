@@ -630,7 +630,13 @@ def create_app(
         """The hub's Workflows card, fetched after the hub has drawn: computing
         the board can take seconds after a change, and the hub must not wait
         for it (2026-12-08)."""
-        return HTMLResponse(await run_in_threadpool(_workflows_card, request.app))
+        # A FRAGMENT, not a page: the environment banner must not be injected
+        # into it, or the hub swaps the banner in where the card belongs
+        # (production showed a PRODUCTION band as its first card, 2026-12-08).
+        from .ux.banner import NO_BANNER
+
+        return HTMLResponse(await run_in_threadpool(_workflows_card, request.app),
+                            headers={NO_BANNER: "1"})
 
     def _workflows_card(app_) -> str:
         from .ux.board_page import render_board_card

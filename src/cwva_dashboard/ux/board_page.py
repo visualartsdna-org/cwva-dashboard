@@ -323,7 +323,7 @@ def render_board_card_deferred() -> str:
             """    var el = document.getElementById('workflowsCard');"""
             """    if (!html || !el) { return; }"""
             """    var t = document.createElement('div'); t.innerHTML = html.trim();"""
-            """    var card = t.firstElementChild;"""
+            """    var card = t.querySelector('a.card');"""
             """    if (card) { card.id = 'workflowsCard'; el.replaceWith(card); }"""
             """  }).catch(function () {});"""
             """})();</script>""")

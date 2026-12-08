@@ -154,3 +154,25 @@ def test_the_hub_draws_without_computing_the_board(tmp_path, monkeypatch):
         card = c.get("/hub/workflows-card")
         assert card.status_code == 200 and 'href="workflows"' in card.text
         assert "workflow.board" in asked
+
+
+def test_the_card_fragment_carries_no_environment_banner(tmp_path):
+    """An instance with a banner injected it into the fragment, and the hub put
+    the banner where the Workflows card belongs (2026-12-08)."""
+    from fastapi.testclient import TestClient
+
+    from conftest import TEST_DOMAIN
+    from cwva_dashboard.main import create_app
+
+    root = tmp_path / "qa"
+    root.mkdir()
+    app = create_app(domain=TEST_DOMAIN, sandbox_root=root, enforce_landlock=False,
+                     audit_path=tmp_path / "audit.jsonl")
+    from cwva_dashboard.ux.banner import EnvironmentBanner
+
+    app.add_middleware(EnvironmentBanner, label="PRODUCTION", colour="amber")
+    with TestClient(app) as c:
+        frag = c.get("/hub/workflows-card")
+        assert "data-env-banner" not in frag.text and "X-Cwva-No-Banner" not in frag.headers
+        assert frag.text.lstrip().startswith('<a href="workflows"')
+        assert "data-env-banner" in c.get("/").text, "the hub itself keeps its banner"

@@ -6,7 +6,7 @@ A CWVA deployment has two parts, and every deployment should have both: cwva-py 
 
 **New here? Open [START_HERE.md](START_HERE.md)**: read it yourself, or give it to an AI assistant such as Claude and ask it to help you install the dashboard.
 
-Version 1.0.8 ([what changed](CHANGELOG.md)). Runs on Linux, or Windows 11 through WSL2.
+Version 1.0.9 ([what changed](CHANGELOG.md)). Runs on Linux, or Windows 11 through WSL2.
 
 ## What it is
 
