@@ -27,6 +27,7 @@ SHARED = Path(__file__).resolve().parent / "shared"
 SIBLING = Path(__file__).resolve().parents[2] / "main" / "tests" / "shared"
 
 PINS = {
+    "domain.json": "08b7261023a822025c47b6cc6991263d97d96e070c455726af00173897de2d98",
     "host.json": "3dcbfa423379c22a2b9e51b0a34c3fa68a8a4f80d44555f378ef5d9e3ae792a9",
     "label.json": "339b73ccad5798817a546dcdb076d2ea3cbc4ecfaa1f0fc7df04cf0e0e608c56",
     "loopback.json": "37a762a97817a5b14ee220af990fd37949ada216ff715f403a6e482f625b518d",
@@ -97,3 +98,16 @@ def test_loopback():
 def test_host():
     for case in _cases("host.json")["cases"]:
         assert allowed_host(case["host"], case["port"]) == case["allowed"], case
+
+
+def test_domain():
+    """The `dashboard` column: `config.domain` refuses blank and absent values,
+    which cwva-py reads as visualartsdna.org (L-0091)."""
+    from cwva_dashboard import config as cfgmod
+
+    for case in _cases("domain.json")["cases"]:
+        try:
+            got = cfgmod.domain({"domain": case["raw"]})
+        except ValueError:
+            got = None
+        assert got == case["dashboard"], case

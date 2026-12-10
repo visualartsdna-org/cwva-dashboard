@@ -14,10 +14,6 @@ A failed check is never something to switch off. Each time one has failed on rea
 
 There is no `config/config.rson`. Copy an example to it and set your domain ([Installing](installing.md#3-make-your-configuration)). "missing `domain`" means the copy exists but its domain is still blank. A message that `domain` cannot be used says what to write instead. If you already made records under a refused domain, ask for help before changing it: records keep the identifier they were made with.
 
-## A work's page is nearly empty in cwva-py
-
-If your domain is not `http://visualartsdna.org`, cwva-py before 5.2.0 does not find your records by their own address. The records are correct; upgrade cwva-py.
-
 ## A work is missing from cwva-py's gallery
 
 The gallery shows only records that say they are works; see [Works need two types](existing-collection.md#works-need-two-types).
@@ -42,9 +38,9 @@ The first sync fetches them from `reference_model` only into empty folders, and 
 
 The first query after a restart reads every record in the sandbox, and that can exceed the per-minute file limit the confined worker has. What was read is kept, so try again in a minute; after that, queries are quick. If it happens in ordinary use, raise `quotas.max_ops_per_minute` in the configuration.
 
-## Monitoring says a refresh failed, but it worked
+## Monitoring says a refresh is already in progress
 
-With cwva-py 5.1.8 or earlier and no bucket, a refresh reloads the data and then answers with an error. Upgrade cwva-py to 5.1.9 or later. "A refresh is already in progress" is not a failure: another dashboard, or another click, started one on that server first; wait for it to finish.
+"A refresh is already in progress" is not a failure: another dashboard, or another click, started one on that server first; wait for it to finish.
 
 ## A label is refused
 

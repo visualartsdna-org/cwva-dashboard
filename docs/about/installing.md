@@ -49,8 +49,6 @@ cp config/examples/folder.rson config/config.rson
 
 Open `config/config.rson` and set **`domain`** to your own web address, such as `http://janedoe-art.com`: every record you make is identified under it, and it is very hard to change once records exist, which is why the example leaves it blank and the dashboard will not start until it is set. Set `host` to the same, and list your websites under `sites` if you have any. Write it as `http://` or `https://` and a lower-case host name, with nothing after it; the dashboard refuses to start on anything else. Everything else has a sensible default; [Configuration](configuration.md) explains each setting.
 
-**Until cwva-py 5.2.0**, cwva-py shows a work's page complete only when its records are under `http://visualartsdna.org`. With your own domain you can make and publish records now, and they will be correct, but their pages in cwva-py (and in the dashboard's cwva-py view) will be largely empty until you upgrade cwva-py to 5.2.0. Use your own domain all the same: it is the part that is hard to change later.
-
 ## 4. Bring the collection into the sandbox
 
 ```bash

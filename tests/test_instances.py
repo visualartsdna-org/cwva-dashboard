@@ -149,9 +149,9 @@ def test_each_action_hits_the_endpoint_cwva_cmd_uses(secrets):
         call(TARGETS[1], action, secrets_path=secrets, opener=rec)
 
     status, refresh, metrics = rec.urls
-    assert status.startswith("http://localhost/status/os?token=")
-    assert "/cmd?token=" in refresh and refresh.endswith("&cmd=refresh")
-    assert metrics.startswith("http://localhost/metrics?token=")
+    assert status == "http://localhost/status/os"
+    assert refresh == "http://localhost/cmd?cmd=refresh"
+    assert metrics == "http://localhost/metrics"
 
 
 def test_a_failing_server_is_REPORTED_not_raised(secrets):
@@ -318,9 +318,8 @@ def test_a_groovy_target_is_refused_naming_the_reason():
 
 
 def test_the_token_travels_in_the_agreed_header(secrets):
-    """X-CWVA-Token (L-0067): a header stays out of the server's access log. The
-    query form is sent too until cwva-py 5.1.9 is the minimum, and carries the
-    same token, so a 5.1.9 server deciding on the header sees no conflict."""
+    """X-CWVA-Token (L-0067): a header stays out of the server's access log, and
+    from cwva-py 5.2.0 it is the only form accepted."""
     seen = []
 
     def opener(url, timeout, headers=None):
@@ -332,7 +331,8 @@ def test_the_token_travels_in_the_agreed_header(secrets):
                        secrets_path=secrets, opener=opener)
     for url, headers in seen:
         token = headers[instances.TOKEN_HEADER]
-        assert token.lstrip("-").isdigit() and f"token={token}" in url
+        assert token.lstrip("-").isdigit()
+        assert "token" not in url, "cwva-py 5.2.0 refuses the query form; it would also log it"
     assert [u.split("?")[0] for u, _ in seen] == [
         "http://localhost:8081/status/os", "http://localhost:8081/cmd",
         "http://localhost:8081/metrics"]

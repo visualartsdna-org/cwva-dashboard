@@ -2,6 +2,19 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.0.10 (2026-12-08)
+
+**Requires cwva-py 5.2.0 or later.** Upgrade cwva-py first, then the dashboard (see [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading)).
+
+**Changed**
+
+- **Monitoring sends its token only in a request header.** cwva-py 5.2.0 accepts it nowhere else, and a header stays out of the server's log. With cwva-py 5.1.x, Monitoring would answer "unauthorized".
+- **A collection under your own domain displays completely** in cwva-py 5.2.0, so the warnings about nearly empty pages are gone from Installing, Configuration and Troubleshooting.
+
+**Tests**
+
+- The `domain` rule shared with cwva-py (`tests/shared/domain.json`) runs in both projects.
+
 ## 1.0.9 (2026-12-08)
 
 Nothing to do beyond the usual upgrade.

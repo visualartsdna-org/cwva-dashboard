@@ -81,10 +81,9 @@ class InstanceError(Exception):
 # `api: "groovy"` is refused at load, saying so, rather than silently mis-read.
 API_FLAVOURS = ("py",)
 
-#: The token travels in this header (cross-review R2-06, agreed L-0067/L-0069):
-#: a header stays out of the server's access log, where `?token=` did not. Until
-#: cwva-py 5.1.9 is the stated minimum the query form is sent as well, because
-#: 5.1.8 reads only the query; the header decides whenever the server reads it.
+#: The token travels ONLY in this header (cross-review R2-06, agreed
+#: L-0067/L-0069): a header stays out of the server's access log, where
+#: `?token=` did not. cwva-py 5.2.0, the stated minimum, refuses the query form.
 TOKEN_HEADER = "X-CWVA-Token"
 USER_AGENT = "cwva-dashboard/1"
 
@@ -155,14 +154,15 @@ def make_token(secrets_path: str = _DEFAULT_SECRETS) -> str:
     return str(int(time.time() * 1000) * hc)
 
 
-def _url_for(base: str, action: str, token: str, api: str = "py") -> str:
+def _url_for(base: str, action: str, token: str = "", api: str = "py") -> str:
+    """The URL for ``action``. The token is NOT in it: it goes in TOKEN_HEADER."""
     if action == "status":
-        return f"{base}/status/os?token={token}"
+        return f"{base}/status/os"
     if action == "refresh":
-        return f"{base}/cmd?token={token}&cmd=refresh"
+        return f"{base}/cmd?cmd=refresh"
     if action == "metrics":
         # Token-checked since cwva-py 5.1.8: the metrics hold visitor addresses.
-        return f"{base}/metrics?token={token}"
+        return f"{base}/metrics"
     raise InstanceError(f"unknown action {action!r}; expected one of {list(ACTIONS)}")
 
 
