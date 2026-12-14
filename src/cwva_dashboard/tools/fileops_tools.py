@@ -191,6 +191,7 @@ def build_default_registry(
     from ..workflows.annotate import build_annotate_tools
     from ..workflows.update_work_on_site import build_scrape_tools
     from .dts_tools import build_dts_tools
+    from .supersede_tools import build_supersede_tools
     from .edit_tools import build_edit_tools
     from .doc_tools import DOC_TOOLS
     from .image_tools import build_image_tools
@@ -230,6 +231,9 @@ def build_default_registry(
         # the drop folder) and write here, so confinement, audit and the
         # path chokepoint apply to everything that lands in the tree.
         *build_dts_tools(layout=layout, domain=domain),
+        # Supersede: a revised entity's old record stays, marked and pointing
+        # at its replacement (Rick, 2026-12-13). Entities only.
+        *build_supersede_tools(domain, layout=layout),
         # One record tool per artist profile, generated from its
         # template (CE_DESIGN §14). Absent `profiles`, none — the
         # three hand-written forms are still there.

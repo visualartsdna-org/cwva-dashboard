@@ -2143,7 +2143,8 @@ def render_record_chooser(records, *, nav: str, label: str, selected: str = "",
     opts = "".join(
         f'<option value="{_esc(r["value"])}"'
         + (" selected" if r["value"] == selected else "")
-        + f'>{_esc(r["label"])}</option>'
+        + f'>{_esc(r["label"])}'
+        + (" (superseded)" if r.get("superseded") else "") + "</option>"
         for r in sorted(records or [], key=lambda r: str(r["label"]).lower())
     )
     fixed = "".join(
@@ -2213,6 +2214,7 @@ def render_work_picker(records, *, name: str = "work", selected: str = "",
             f'data-d="{date_rank[id(r)]}" data-t="{title_rank[id(r)]}"'
             + (" selected" if r["value"] == selected else "")
             + f'>{_esc(r["label"])}'
+            + (" (superseded)" if r.get("superseded") else "")
             + (f" &mdash; {_esc(note)}" if note else "")
             + "</option>"
         )

@@ -40,7 +40,7 @@ from __future__ import annotations
 import re
 
 from rdflib import BNode, Graph, Literal, URIRef
-from rdflib.namespace import OWL, RDF, RDFS, SKOS, XSD
+from rdflib.namespace import DCTERMS, OWL, RDF, RDFS, SKOS, XSD
 
 from .. import label_rule
 from .base import Tool, ToolError
@@ -55,7 +55,7 @@ from .base import Tool, ToolError
 from .property_map import COMPOSITE_VIDEO, PROPERTY_MAP
 
 __all__ = ["build_edit_tools", "read_instance", "write_instance", "EDITABLE",
-           "READ_ONLY", "WORKS", "ENTITIES", "group_of", "submitted_value"]
+           "READ_ONLY", "WORKS", "ENTITIES", "group_of", "is_deprecated", "submitted_value"]
 
 EDITABLE = "editable"
 READ_ONLY = "read_only"
@@ -1118,6 +1118,7 @@ def build_edit_tools(*, layout=None, model=None, domain: str = "") -> list[Tool]
 
 _DATE_PUBLISHED = URIRef("https://schema.org/datePublished")
 _ENTITIES_SCHEME = URIRef("http://visualartsdna.org/thesaurus/entities")
+_MD_DOCUMENT = URIRef("http://visualartsdna.org/thesaurus/mdDocument")
 
 
 def group_of(graph, subject) -> str:
@@ -1138,6 +1139,20 @@ def group_of(graph, subject) -> str:
     """
     return (ENTITIES if (subject, SKOS.inScheme, _ENTITIES_SCHEME) in graph
             else WORKS)
+
+
+def is_deprecated(graph, subject) -> bool:
+    """cwva-py's trigger, exactly: `owl:deprecated` true, or a replacement.
+
+    Read the same way on both sides so a record cannot be "deprecated" on the
+    browser's page and live in the dashboard's queue, or the reverse. The
+    SPARQL in `config/sparql/board/` and `concepts_extracted_false` states the
+    same rule as FILTER NOT EXISTS clauses.
+    """
+    s = URIRef(str(subject))
+    if (s, DCTERMS.isReplacedBy, None) in graph:
+        return True
+    return any(str(o) in ("true", "1") for o in graph.objects(s, OWL.deprecated))
 
 
 def list_editable(fileops, data_dir: str, art_forms=None, kind: str = WORKS) -> dict:
@@ -1198,5 +1213,12 @@ def list_editable(fileops, data_dir: str, art_forms=None, kind: str = WORKS) -> 
             # (Rick, 2026-09-18): mtime is when the SANDBOX last touched the
             # file, which a sync rewrites wholesale.
             "published": str(published) if published else "",
+            # Still listed, and still editable: a superseded record is kept,
+            # not hidden (Rick, 2026-12-13). Marked so no one mistakes it for
+            # the current one.
+            "superseded": is_deprecated(one, s),
+            # The entity's document, so two entities with near-identical titles
+            # can be told apart in a list (Rick, 2026-12-14).
+            "document": str(one.value(s, _MD_DOCUMENT) or "").rsplit("/", 1)[-1],
         })
     return {"records": sorted(out, key=lambda d: (d["label"].lower(), d["path"]))}

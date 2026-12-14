@@ -2,6 +2,19 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.0.11 (2026-12-14)
+
+Nothing to do beyond the usual upgrade. The notice on a superseded record's page needs cwva-py 5.2.1; with an earlier cwva-py the same facts appear as ordinary rows, and nothing else changes.
+
+**Added**
+
+- **Supersede Entity**, a new hub card. When a document is revised after its entity has been through DTS, make a new entity from the revised document and supersede the old one with it. The old entity is kept, marked deprecated, with a history note and a link to its replacement, so nothing that cites it breaks and its published page tells a reader where the current version is. Nothing is deleted. Entities only: a revised work is an edit.
+- **Supersede shows both records in full before anything is written**: title, document, date, DTS status, the work each is tagged to, and the whole record, with the words that differ between the two titles highlighted. It warns when the titles are identical, and refuses if either record changed after you checked it.
+
+**Changed**
+
+- A superseded entity is left out of the DTS queues, the workflow board's criticism and DTS steps, and the "pending concept extraction" list. Edit Record still lists it, marked "(superseded)".
+
 ## 1.0.10 (2026-12-08)
 
 **Requires cwva-py 5.2.0 or later.** Upgrade cwva-py first, then the dashboard (see [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading)).

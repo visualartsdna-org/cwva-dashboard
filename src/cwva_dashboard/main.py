@@ -3780,8 +3780,14 @@ def create_app(
 
         from .dts.state import THE, state_of
 
+        from .tools.edit_tools import is_deprecated
+
         out = []
         for subject in sorted(set(graph.subjects(None, THE.AI)), key=str):
+            # A superseded entity is not work to do: its replacement is the one
+            # DTS runs on (Rick, 2026-12-13).
+            if is_deprecated(graph, subject):
+                continue
             doc = graph.value(subject, THE.mdDocument)
             out.append({
                 "uri": str(subject),
@@ -4770,6 +4776,117 @@ def create_app(
             deleted.append(p)
         return HTMLResponse(render_delete_page(result={"deleted": deleted},
                                                environment=env))
+
+    # -- Supersede Entity (tools/supersede_tools.py): mark, never delete --
+    @app.get("/supersede", response_class=HTMLResponse)
+    async def supersede_page(request: Request, old: str = "",
+                             new: str = "") -> HTMLResponse:
+        from .ux.supersede_page import render_supersede_page
+
+        return HTMLResponse(render_supersede_page(
+            records=await _editable(request, ENTITIES), old=old, new=new,
+            environment=request.app.state.environment.get("label", "")))
+
+    async def _supersede_side(request: Request, path: str) -> dict:
+        """One record as the confirmation shows it: the facts that tell two
+        look-alike entities apart, and the whole file. Read by registry tool."""
+        import hashlib
+
+        from rdflib import Graph, URIRef
+        from rdflib.namespace import RDFS
+        from rdflib.term import BNode
+
+        from .dts.state import OPS, THE
+
+        dispatch = request.app.state.dash.dispatch
+        got = await run_in_threadpool(dispatch, "fs.read", {"path": path})
+        text = (got.get("result") or {}).get("text", "") if got.get("ok") else ""
+        side = {"path": path, "text": text,
+                "sha": hashlib.sha256(text.encode()).hexdigest(),
+                "label": "", "subject": "", "document": "", "published": "",
+                "status": "", "tags": []}
+        try:
+            g = Graph().parse(data=text, format="turtle")
+        except Exception:
+            return side
+        named = [x for x in set(g.subjects()) if not isinstance(x, BNode)]
+        if len(named) != 1:
+            return side
+        subj = named[0]
+        st = g.value(subj, OPS.status)
+        doc = g.value(subj, THE.mdDocument)
+        side.update(
+            subject=str(subj),
+            label=str(g.value(subj, RDFS.label) or ""),
+            document=str(doc).rsplit("/", 1)[-1] if doc else "",
+            published=str(g.value(subj, URIRef("https://schema.org/datePublished")) or ""),
+            status=str(g.value(st, RDFS.label) or "") if st is not None else "")
+        data_dir = layout.dir("work_ttl").rstrip("/")
+        for t in sorted(g.objects(subj, THE.tag), key=str):
+            guid = str(t).rstrip("/").rsplit("/", 1)[-1]
+            tg = await run_in_threadpool(dispatch, "fs.read",
+                                         {"path": f"{data_dir}/{guid}.ttl"})
+            label = ""
+            if tg.get("ok"):
+                try:
+                    label = str(Graph().parse(
+                        data=tg["result"]["text"], format="turtle").value(
+                        URIRef(str(t)), RDFS.label) or "")
+                except Exception:
+                    label = ""
+            side["tags"].append(label or guid)
+        return side
+
+    @app.post("/supersede", response_class=HTMLResponse)
+    async def supersede_submit(request: Request) -> HTMLResponse:
+        """Two steps. `check` shows BOTH records in full and writes nothing;
+        `supersede` writes, and only if neither file changed since the check.
+
+        Rick, 2026-12-14: he superseded the wrong entity, one of two whose
+        titles differ by one word. "You don't want to get this step wrong."
+        """
+        from .ux.supersede_page import render_supersede_page
+
+        form = await request.form()
+        old = str(form.get("old") or "")
+        new = str(form.get("new") or "")
+        note = str(form.get("note") or "")
+        step = str(form.get("step") or "check")
+        env = request.app.state.environment.get("label", "")
+        records = await _editable(request, ENTITIES)
+        by_path = {r["value"]: r for r in records}
+
+        def refuse(msg: str, code: int):
+            return HTMLResponse(render_supersede_page(
+                records=records, old=old, new=new, note=note, environment=env,
+                error=msg), status_code=code)
+
+        if not (old in by_path and new in by_path):
+            return refuse("Choose both entities from the lists.", 400)
+        if old == new:
+            return refuse("The old and the new entity are the same record.", 409)
+        sides = [await _supersede_side(request, old),
+                 await _supersede_side(request, new)]
+        if step != "supersede":
+            return HTMLResponse(render_supersede_page(
+                records=records, old=old, new=new, note=note, environment=env,
+                confirm={"old": sides[0], "new": sides[1]}))
+        if [form.get("old_sha"), form.get("new_sha")] != [x["sha"] for x in sides]:
+            return HTMLResponse(render_supersede_page(
+                records=records, old=old, new=new, note=note, environment=env,
+                confirm={"old": sides[0], "new": sides[1]},
+                error="One of these records changed since you checked it; nothing "
+                      "was written. Look again before superseding."), status_code=409)
+        guid = new.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        _begin_episode(request, "supersede", old)
+        got = await run_in_threadpool(
+            request.app.state.dash.dispatch, "record.supersede",
+            {"path": old, "replaced_by": f"work:{guid}", "note": note})
+        if not got.get("ok"):
+            err = got.get("error") or {}
+            return refuse(str(err.get("message") or err), 409)
+        return HTMLResponse(render_supersede_page(result=got["result"],
+                                                  environment=env))
 
     # -- Load TTL (ttl_load.py): ingress, trusted-side, like the drop folder --
     def _ttl_plan(request: Request):

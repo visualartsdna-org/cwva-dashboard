@@ -129,6 +129,9 @@ DEFAULT_STANDING_QUERIES: list[StandingQuery] = [
         + """
         SELECT ?item ?label WHERE {
           ?item the:conceptsExtracted false ; rdfs:label ?label .
+          FILTER NOT EXISTS { ?item <http://purl.org/dc/terms/isReplacedBy> ?_r }
+          FILTER NOT EXISTS { ?item <http://www.w3.org/2002/07/owl#deprecated> ?_d .
+                              FILTER (str(?_d) IN ("true", "1")) }
         }""",
     ),
     # --- hygiene-ledger obligations ---

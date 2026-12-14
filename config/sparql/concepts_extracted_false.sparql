@@ -1,5 +1,9 @@
+PREFIX dct: <http://purl.org/dc/terms/>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
 PREFIX the: <http://visualartsdna.org/thesaurus/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?item ?label WHERE {
   ?item the:conceptsExtracted false ; rdfs:label ?label .
+  FILTER NOT EXISTS { ?item dct:isReplacedBy ?_r }
+  FILTER NOT EXISTS { ?item owl:deprecated ?_d . FILTER (str(?_d) IN ("true", "1")) }
 }
