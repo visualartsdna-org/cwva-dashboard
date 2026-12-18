@@ -173,7 +173,7 @@ def render_queues_page(*, queues, documents=(), notice: str = "",
         rows = []
         for e in q["entities"]:
             action = (f'<a class="button" href="/dts/entity?guid={_esc(e["guid"])}">'
-                      f'{_esc(q["action"])}</a>' if q.get("action") else "")
+                      f'{_esc(q["action"])}</a>' if q.get("action") and e.get("guid") else "")
             rows.append(
                 f'<li><span>{_esc(e["label"])}</span>'
                 f'<span class="doc">{_esc(e.get("document", ""))}</span>'

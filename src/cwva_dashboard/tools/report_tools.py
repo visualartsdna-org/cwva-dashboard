@@ -60,11 +60,19 @@ def parse_di(di: str):
     return (m.group("cls") or "", int(m.group("year")), int(m.group("item")))
 
 
-def _thumbnail(image: str) -> str:
-    """The published server makes a small copy of every image under
-    /thumbnails/; the report would otherwise pull every full-size image to
-    show it 50 px wide."""
-    return image.replace("/images/", "/thumbnails/", 1) if "/images/" in image else image
+_THUMBNAIL_URL = URIRef("https://schema.org/thumbnailUrl")
+
+
+def _thumbnail(graph: Graph, work, image: str) -> str:
+    """The thumbnail the RECORD states (`schema:thumbnailUrl`), else the image
+    itself, shown small.
+
+    It used to swap `/images/` for `/thumbnails/` in the image's IRI: an
+    address made from text, naming nothing the record states (law 13,
+    2026-12-18). The cost of the change is that the report loads full images
+    where no thumbnail is stated; the page loads them lazily."""
+    stated = sorted(str(o) for o in graph.objects(work, _THUMBNAIL_URL)) if work is not None else []
+    return stated[0] if stated else image
 
 
 def storage_rows(graph: Graph, storage_class: str = "") -> list[dict]:
@@ -81,7 +89,7 @@ def storage_rows(graph: Graph, storage_class: str = "") -> list[dict]:
             "work": str(work) if work is not None else "",
             "title": str(label) if isinstance(label, Literal) else "",
             "image": images[0] if images else "",
-            "thumbnail": _thumbnail(images[0]) if images else "",
+            "thumbnail": _thumbnail(graph, work, images[0]) if images else "",
         })
     rows.sort(key=lambda r: (r["year"], r["item"]))
     return rows
@@ -116,7 +124,7 @@ def registry_rows(graph: Graph, profile: str) -> dict:
         created = graph.value(w, _CREATED)
         rows.append({
             "work": str(w), "title": str(graph.value(w, _LABEL) or ""),
-            "image": img[0] if img else "", "thumbnail": _thumbnail(img[0]) if img else "",
+            "image": img[0] if img else "", "thumbnail": _thumbnail(graph, w, img[0]) if img else "",
             "qrcode": str(qr) if qr is not None else "",
             "year": str(created)[:4] if created is not None else "",
             "description": str(graph.value(w, _DESC) or ""),

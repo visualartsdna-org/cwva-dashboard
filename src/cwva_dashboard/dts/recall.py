@@ -55,10 +55,13 @@ def source_document(g: Graph, entity, *, docs_base: str, docs_dir: str) -> str:
     iri = g.value(URIRef(str(entity)), THE.mdDocument)
     if iri is None:
         return ""
-    name = str(iri)
-    base = str(docs_base)
-    name = name[len(base):] if name.startswith(base) else name.rsplit("/", 1)[-1]
-    return f"{str(docs_dir).rstrip('/')}/{name}"
+    name, base = str(iri), str(docs_base)
+    # Only a document under this collection's documents base is a file here.
+    # Any other IRI names a document elsewhere, and reading a local file that
+    # happens to share its last part would show the wrong text (law 13).
+    if not name.startswith(base) or not name[len(base):]:
+        return ""
+    return f"{str(docs_dir).rstrip('/')}/{name[len(base):]}"
 
 
 def recover_context(g: Graph, node, read_text, *, docs_base: str, docs_dir: str,
@@ -96,7 +99,8 @@ def recover_context(g: Graph, node, read_text, *, docs_base: str, docs_dir: str,
     if not path:
         return Recovered(phrase=phrase, concept=str(concept or ""),
                          entity=str(entity),
-                         reason="the source entity cites no markdown document")
+                         reason="the source entity cites no markdown document "
+                                "in this collection")
     try:
         text = read_text(path)
     except Exception as exc:

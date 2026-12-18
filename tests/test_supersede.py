@@ -341,3 +341,16 @@ def test_superseding_without_a_check_is_refused(env):
                                    "step": "supersede"})
     assert r.status_code == 409
     assert not is_deprecated(Graph().parse(qa_root / DATA / "old.ttl"), W + "old")
+
+
+def test_a_tag_outside_this_collection_is_shown_by_its_FULL_IRI(env):
+    """D5 (law 13): a tag is looked up by its whole IRI. `elsewhere/w1` shares
+    its last part with this collection's `w1` ("Swing") and is not it."""
+    c, qa_root, _ = env
+    other = "http://example.org/elsewhere/w1"
+    _put(qa_root, f"{DATA}/foreign.ttl",
+         _entity("foreign", "Tagged elsewhere").replace("the:tag work:w1", f"the:tag <{other}>"))
+    page = _check(c, f"{DATA}/foreign.ttl", f"{DATA}/new.ttl").text
+    assert other in page
+    page = _check(c, f"{DATA}/old.ttl", f"{DATA}/new.ttl").text
+    assert "Swing" in page

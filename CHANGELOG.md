@@ -2,6 +2,18 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.0.13 (2026-12-18)
+
+Nothing to do beyond the usual upgrade.
+
+**Changed**
+
+- **Thumbnails in the Storage and Register reports** are the ones a record states (`schema:thumbnailUrl`), or else the image itself, shown small. Before, a thumbnail address was made by changing `/images/` to `/thumbnails/` in the image's address, which names nothing the record says.
+
+**Fixed**
+
+- **Records, profiles, tags and files are now found by their whole address**, never by its last part or by a file name. Each lookup was right while every record shared one address base, and would have picked the wrong thing once a second one appeared: a class called `Watercolor` from another vocabulary counted as a work; an image's brand could come from a different profile whose address ended the same way; Supersede's check page could show the wrong record for a tag; the provenance check accepted a file named after a work without reading what it held; and a document, photo or tag elsewhere with the same name as one of yours was treated as yours.
+
 ## 1.0.12 (2026-12-18)
 
 Nothing to do beyond the usual upgrade.

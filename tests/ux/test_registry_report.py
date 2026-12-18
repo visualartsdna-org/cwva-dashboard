@@ -58,7 +58,8 @@ def test_the_register_by_title_with_artist_from_the_data(client):
     titles = re.findall(r"<tr><td>([^<]*)</td>", page)
     assert titles == ["Apple", "zebra"]  # case-insensitive title order
     assert "<th>Title</th><th>Image</th><th>QR code</th><th>Year</th><th>Description</th>" in page
-    assert 'src="http://visualartsdna.org/thumbnails/Z.jpg" width="50"' in page
+    assert 'src="http://visualartsdna.org/images/Z.jpg" width="50"' in page
+    assert "/thumbnails/" not in page
     assert 'src="http://visualartsdna.org/images/qrc_w1.jpg" width="50"' in page
     assert "<td>2026</td>" in page and "Stripes &amp; &lt;light&gt;" in page
     assert "Rick Spates" not in page

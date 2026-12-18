@@ -503,13 +503,26 @@ def provenance_gate(data: Graph, qa_root, provenance_dir: str,
     for path in sorted((root / provenance_dir.strip("/")).glob("*.ttl")):
         tree.parse(str(path), format="turtle")
 
+    def holds(path, work) -> bool:
+        g = Graph()
+        try:
+            g.parse(str(path), format="turtle")
+        except Exception:
+            return False
+        return (work, None, None) in g
+
     def in_store(work) -> bool:
-        # A record's file is named for its guid. A miss is then confirmed by
-        # reading, since an aggregate can still hold a subject under another name.
-        guid = str(work).rsplit("/", 1)[-1]
-        if (work, None, None) in data or any(
-                (root / d.strip("/") / f"{guid}.ttl").is_file() for d in content_dirs):
+        # A record's file is usually named for its guid, so that file is READ
+        # first; its name alone proves nothing (law 13: a file of that name may
+        # hold another subject). Then every file, since an aggregate can hold a
+        # subject under another name.
+        if (work, None, None) in data:
             return True
+        guid = str(work).rsplit("/", 1)[-1]
+        for d in content_dirs:
+            candidate = root / d.strip("/") / f"{guid}.ttl"
+            if candidate.is_file() and holds(candidate, work):
+                return True
         for folder in content_dirs:
             for path in (root / folder.strip("/")).glob("*.ttl"):
                 g = Graph()

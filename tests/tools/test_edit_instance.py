@@ -133,7 +133,7 @@ def test_writing_an_aggregate_is_refused_by_the_TOOL(env):
 
 
 def test_list_editable_skips_aggregates(env):
-    got = list_editable(env, "ttl/data", {"Watercolor"})["records"]
+    got = list_editable(env, "ttl/data", {"http://visualartsdna.org/model/Watercolor"})["records"]
     assert [r["label"] for r in got] == ["Adelaide Sketch"]
 
 
@@ -153,7 +153,7 @@ def test_list_editable_offers_ONLY_ART_FORMS(env):
         'work:a1 a vad:Painter ; rdfs:label "A Painter" .\n',
     )
 
-    got = list_editable(env, "ttl/data", {"Watercolor"})["records"]
+    got = list_editable(env, "ttl/data", {"http://visualartsdna.org/model/Watercolor"})["records"]
 
     assert [r["label"] for r in got] == ["Adelaide Sketch"]
 
@@ -174,17 +174,17 @@ def test_list_editable_offers_NOTHING_when_the_model_cannot_classify(env):
 
 
 def test_the_entity_group_lists_entities(env):
-    got = list_editable(env, "ttl/data", {"Watercolor"}, kind=ENTITIES)["records"]
+    got = list_editable(env, "ttl/data", {"http://visualartsdna.org/model/Watercolor"}, kind=ENTITIES)["records"]
 
     assert [r["label"] for r in got] == ["Pillars"]
 
 
 def test_the_work_group_still_excludes_them(env):
     """A second group, not a loosened filter: the works list is unchanged."""
-    got = list_editable(env, "ttl/data", {"Watercolor"}, kind=WORKS)["records"]
+    got = list_editable(env, "ttl/data", {"http://visualartsdna.org/model/Watercolor"}, kind=WORKS)["records"]
 
     assert [r["label"] for r in got] == ["Adelaide Sketch"]
-    assert list_editable(env, "ttl/data", {"Watercolor"})["records"] == got
+    assert list_editable(env, "ttl/data", {"http://visualartsdna.org/model/Watercolor"})["records"] == got
 
 
 def test_entity_membership_is_the_SCHEME_not_the_type(env):
@@ -200,7 +200,7 @@ def test_entity_membership_is_the_SCHEME_not_the_type(env):
         'work:x1 a the:Image ; rdfs:label "Not in the scheme" .\n',
     )
 
-    got = list_editable(env, "ttl/data", {"Watercolor"}, kind=ENTITIES)["records"]
+    got = list_editable(env, "ttl/data", {"http://visualartsdna.org/model/Watercolor"}, kind=ENTITIES)["records"]
 
     assert [r["label"] for r in got] == ["Pillars"]
 
@@ -217,7 +217,7 @@ def test_an_ARTIST_is_in_neither_group(env):
 
     for kind in (WORKS, ENTITIES):
         labels = [r["label"]
-                  for r in list_editable(env, "ttl/data", {"Watercolor"},
+                  for r in list_editable(env, "ttl/data", {"http://visualartsdna.org/model/Watercolor"},
                                          kind=kind)["records"]]
         assert "A Painter" not in labels, kind
 
@@ -235,7 +235,7 @@ def test_an_AGGREGATE_is_out_of_both_groups(env):
         'work:e9 rdfs:label "Nine" ; skos:inScheme the:entities .\n',
     )
 
-    got = list_editable(env, "ttl/data", {"Watercolor"}, kind=ENTITIES)["records"]
+    got = list_editable(env, "ttl/data", {"http://visualartsdna.org/model/Watercolor"}, kind=ENTITIES)["records"]
 
     assert [r["label"] for r in got] == ["Pillars"]
 

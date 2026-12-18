@@ -350,8 +350,7 @@ def list_annotatable(fileops, work_ns, data_dir: str, art_forms=None) -> list[di
         uri = str(subj)
         if not uri.startswith(str(work_ns)):
             continue
-        types = {str(t).rsplit("/", 1)[-1].rsplit("#", 1)[-1]
-                 for t in g.objects(subj, RDF.type)}
+        types = {str(t) for t in g.objects(subj, RDF.type)}
         if not (art_forms and types & art_forms):
             continue
         published = g.value(subj, SCHEMA.datePublished)

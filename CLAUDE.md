@@ -18,6 +18,7 @@ The CWVA dashboard is a workspace for preparing a VisualArtsDNA art collection b
 10. **Every capability is a registry tool**, for routes as for the agent. Only the promotion tail (law 1) is outside the registry, and it is never registered.
 11. **Network is denied by default.** The few sanctioned effects (refresh, site scrape, proof submission, Instance Control, reference-model fetch, the local viewer) live in the trusted orchestrator, never in the tool vocabulary.
 12. **The user never touches the sandbox.** Files enter through the drop folder (`inbox.py`).
+13. **Linked data and RDF expectations govern every behaviour** of storage, manipulation and presentation. An IRI is an identity, and a link opens the resource it names. Any exception needs the maintainer's approval.
 
 ## Traps
 

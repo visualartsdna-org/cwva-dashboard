@@ -678,8 +678,12 @@ _DIGITAL_TYPES_SUGGESTED = ["BlenderComposition", "DigitalSculpture", "Sculpture
 
 
 def art_form_names(model) -> set | None:
-    """Local names of ``vad:ArtForm`` and every class under it, or ``None`` when
-    the model does not define it.
+    """The full IRIs (as strings) of ``vad:ArtForm`` and every class under it,
+    or ``None`` when the model does not define it.
+
+    **Full IRIs, not local names** (law 13, 2026-12-18). Comparing a record's
+    types by their last part counted ANY class called ``Watercolor`` as a work,
+    whichever vocabulary it came from.
 
     **What a work IS, per the ontology.** The record pickers offer works and
     nothing else (Rick, 2026-09-18) — an entity, an artist and an artist profile
@@ -692,22 +696,17 @@ def art_form_names(model) -> set | None:
     the ontology is missing — and the callers say so rather than falling back to
     a wider set the user did not ask for.
     """
-    got = subclass_closure(model, VAD.ArtForm) if model is not None else None
-    return set(got) if got else None
+    got = subclass_iris(model, VAD.ArtForm) if model is not None else None
+    return {str(x) for x in got} if got else None
 
 
-def subclass_closure(model, root, *, include_root=True):
-    """The RDFS downward closure of ``root`` in ``model`` as sorted local names:
-    every class ``X`` with ``X rdfs:subClassOf+ root``, plus ``root`` itself when
-    ``include_root``. Computed by transitive walk (deterministic — RDFS closure),
-    so it reproduces the materialized store's ``?s rdfs:subClassOf root`` result
-    WITHOUT needing owlrl here. Returns ``None`` if ``root`` is absent from the
-    model (→ caller falls back to the suggested set)."""
+def subclass_iris(model, root, *, include_root=True):
+    """`subclass_closure` as IRIs: the same walk, nothing shortened. ``None``
+    when ``root`` is absent from the model."""
     from rdflib import URIRef
     from rdflib.namespace import RDFS
 
     root = URIRef(root)
-    # root absent from the model entirely → cannot resolve
     if (root, None, None) not in model and (None, None, root) not in model:
         return None
     found, frontier = set(), {root}
@@ -721,6 +720,19 @@ def subclass_closure(model, root, *, include_root=True):
         frontier = nxt
     if include_root:
         found.add(root)
+    return sorted(found)
+
+
+def subclass_closure(model, root, *, include_root=True):
+    """The RDFS downward closure of ``root`` in ``model`` as sorted local names:
+    every class ``X`` with ``X rdfs:subClassOf+ root``, plus ``root`` itself when
+    ``include_root``. Computed by transitive walk (deterministic — RDFS closure),
+    so it reproduces the materialized store's ``?s rdfs:subClassOf root`` result
+    WITHOUT needing owlrl here. Returns ``None`` if ``root`` is absent from the
+    model (→ caller falls back to the suggested set)."""
+    found = subclass_iris(model, root, include_root=include_root)
+    if found is None:
+        return None
     return sorted(str(x).rsplit("/", 1)[-1].rsplit("#", 1)[-1] for x in found)
 
 

@@ -1199,7 +1199,8 @@ def list_editable(fileops, data_dir: str, art_forms=None, kind: str = WORKS) -> 
         if kind == ENTITIES:
             if group_of(one, s) != ENTITIES:
                 continue
-        elif not (art_forms and set(types) & art_forms):
+        elif not (art_forms
+                  and {str(t) for t in one.objects(s, RDF.type)} & art_forms):
             continue
         label = one.value(s, RDFS.label)
         published = one.value(s, _DATE_PUBLISHED)

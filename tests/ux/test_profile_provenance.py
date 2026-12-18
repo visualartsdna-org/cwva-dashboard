@@ -300,7 +300,10 @@ def _gate(tmp_path, *records, content=("old",), unit=None):
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     for name in content:
-        (data_dir / f"{name}.ttl").write_text("")
+        # A real record: a file's NAME proves nothing (law 13).
+        (data_dir / f"{name}.ttl").write_text(
+            f'<http://visualartsdna.org/work/{name}> '
+            '<http://www.w3.org/2000/01/rdf-schema#label> "x" .\n')
     for i, text in enumerate(records):
         (prov / f"r{i}.ttl").write_text(text)
     data = Graph().parse(data=unit or records[-1], format="turtle")
@@ -310,6 +313,18 @@ def _gate(tmp_path, *records, content=("old",), unit=None):
 def test_gate_passes_consistent_records(tmp_path):
     assert _gate(tmp_path, _existing("a", 1), _existing("b", 2, "old2", "2020.2"),
                  content=("old", "old2")).ok
+
+
+def test_a_file_named_for_the_work_must_HOLD_it(tmp_path):
+    """Law 13: `old2.ttl` holding another subject is not the work `old2`."""
+    r = _gate(tmp_path, _existing("a", 1), _existing("b", 2, "old2", "2020.2"),
+              content=("old",))
+    (tmp_path / "data" / "old2.ttl").write_text(
+        '<http://example.org/other/old2> <http://www.w3.org/2000/01/rdf-schema#label> "x" .\n')
+    r = gates.provenance_gate(
+        Graph().parse(data=_existing("b", 2, "old2", "2020.2"), format="turtle"),
+        tmp_path, "prov", content_dirs=["data"])
+    assert not r.ok and "old2 is not in the store" in r.messages[0]
 
 
 def test_gate_refuses_a_reused_item_id(tmp_path):

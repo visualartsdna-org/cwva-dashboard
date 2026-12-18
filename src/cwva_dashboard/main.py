@@ -870,7 +870,7 @@ def create_app(
             return _FORMS[key]
         _refresh_profiles(app_)
         profile = next((p for p in app_.state.profiles
-                        if str(p.uri).rstrip("/").rsplit("/", 1)[-1] == guid), None)
+                        if guid and _own_guid(p.uri) == guid), None)
         if profile is None:
             return None
         # `dash.registry`, not the `registry` parameter — the latter is the
@@ -911,6 +911,15 @@ def create_app(
         }
         return _FORMS[key]
 
+    def _own_guid(uri) -> str:
+        """The part of ``uri`` after this collection's `work:` namespace, or ""
+        for an IRI outside it. A page address carries this and nothing else,
+        and `work:` + it is exactly the IRI again (law 13). The last part of
+        an IRI is not a key: two IRIs from two namespaces can share it."""
+        own, iri = str(work_namespace(domain_val)), str(uri)
+        rest = iri[len(own):] if iri.startswith(own) else ""
+        return rest if rest and "/" not in rest and "#" not in rest else ""
+
     def _refresh_profiles(app_) -> tuple:
         """The profiles as they are on disk right now, into app state.
 
@@ -930,7 +939,7 @@ def create_app(
             "profiles", folder, lambda: load_from_dir(folder))
         # A spec cached for a profile that has since changed or gone must not be
         # served from the shape it had.
-        live = {str(p.uri).rstrip("/").rsplit("/", 1)[-1] for p in app_.state.profiles}
+        live = {_own_guid(p.uri) for p in app_.state.profiles}
         for key in [k for k in _FORMS if k.startswith("profile:")]:
             if key.split(":", 1)[1] not in live:
                 _FORMS.pop(key, None)
@@ -955,7 +964,7 @@ def create_app(
         data_dir = layout.dir("work_ttl").strip("/")
         pending = {Path(p).name for p in status
                    if p.startswith(data_dir) and p.endswith(".ttl")}
-        return {str(p.uri).rstrip("/").rsplit("/", 1)[-1]
+        return {_own_guid(p.uri)
                 for p in app_.state.profiles if p.source in pending}
 
     def spec_path_for(pending) -> str:
@@ -991,15 +1000,17 @@ def create_app(
                 # `uris`, not `value`: the field's value is the profile's LABEL
                 # now, which is the right thing to show and the wrong thing to
                 # resolve.
+                # Only `uris`: a label identifies nothing, and the profile is
+                # found by its WHOLE IRI (law 13). Matching the end of it let a
+                # different profile with the same last part supply the brand.
                 uris = field.get("uris") or []
-                cited = str(uris[0] if uris else field.get("value") or "").strip()
+                cited = str(uris[0]).strip() if uris else ""
                 break
         if not cited:
             return ""
-        tail = cited.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]
         brand = ""
         for profile in app_.state.profiles:
-            if str(profile.uri).rstrip("/").endswith(tail):
+            if str(profile.uri) == cited:
                 brand = profile.brand
                 break
         if not brand:
@@ -1090,8 +1101,9 @@ def create_app(
                 'on <a href="/drafts">Drafts</a> and create it again.',
             ),)
         return render_record_chooser(
-            [{"value": str(a["uri"]).rstrip("/").rsplit("/", 1)[-1],
-              "label": a["label"]} for a in app_.state.artists],
+            [{"value": _own_guid(a["uri"]),
+              "label": a["label"]} for a in app_.state.artists
+             if _own_guid(a["uri"])],
             nav="/rdf/artist/edit?guid=", label="Artist", selected=guid,
             readonly=fixed,
         )
@@ -1112,7 +1124,7 @@ def create_app(
                 "<a href='/rdf/artist'>Create one</a> first.</p>"
                 "<p><a href='/'>&larr; dashboard</a></p>", status_code=409,
             )
-        guid = guid or str(artists[0]["uri"]).rstrip("/").rsplit("/", 1)[-1]
+        guid = guid or _own_guid(artists[0]["uri"])
         got = await run_in_threadpool(
             request.app.state.dash.dispatch, "record.read_artist", {"guid": guid}
         )
@@ -1161,11 +1173,12 @@ def create_app(
             ),)
         # The profiles that cannot drive a form yet are offered too: this
         # editor is where they are repaired.
-        choices = [{"value": str(p.uri).rstrip("/").rsplit("/", 1)[-1], "label": p.label}
-                   for p in app_.state.profiles]
-        choices += [{"value": str(b["uri"]).rstrip("/").rsplit("/", 1)[-1],
+        choices = [{"value": _own_guid(p.uri), "label": p.label}
+                   for p in app_.state.profiles if _own_guid(p.uri)]
+        choices += [{"value": _own_guid(b["uri"]),
                      "label": f'{b["label"]} (no form yet)'}
-                    for b in getattr(app_.state, "profiles_broken", ()) or ()]
+                    for b in getattr(app_.state, "profiles_broken", ()) or ()
+                    if _own_guid(b["uri"])]
         return render_record_chooser(
             choices, nav="/rdf/artist-profile/edit?guid=", label="Profile",
             selected=guid, readonly=fixed,
@@ -1188,7 +1201,7 @@ def create_app(
                 "<p><a href='/'>&larr; dashboard</a></p>", status_code=409,
             )
         first = profiles[0].uri if profiles else broken[0]["uri"]
-        guid = guid or str(first).rstrip("/").rsplit("/", 1)[-1]
+        guid = guid or _own_guid(first)
         got = await run_in_threadpool(
             request.app.state.dash.dispatch, "record.read_artist_profile",
             {"guid": guid},
@@ -1608,8 +1621,11 @@ def create_app(
             res = (got.get("result") or {}) if got.get("ok") else {}
             return {str(u).rsplit("/", 1)[-1] for u in (res.get("files_taken") or [])}
 
-        def _mine() -> set:
-            """Filenames THIS record already cites.
+        def _mine(subtree: str) -> set:
+            """Filenames THIS record already cites in ``subtree``: only IRIs
+            under that folder's own base map to a file there (law 13). Cutting
+            every cited IRI to its last part let a shared file with the same
+            name count as one of this collection's.
 
             Excluded from the disk check, or re-submitting a draft would bump
             its own image one notch on every pass: `Draft.jpg`, `Draft-2.jpg`,
@@ -1624,13 +1640,16 @@ def create_app(
             path = f"{layout.dir('work_ttl').rstrip('/')}/{guid}.ttl"
             try:
                 from rdflib import Graph as _G
+                from rdflib import URIRef
                 g = _G()
                 g.parse(data=_trusted_fileops(sandbox_root, cfg).read_text(path),
                         format="turtle")
             except Exception:
                 return set()
-            return {str(o).rsplit("/", 1)[-1] for o in g.objects()
-                    if str(o).startswith("http") and "/" in str(o)}
+            base = _url_base_for(subtree)
+            return {str(o)[len(base):] for o in g.objects()
+                    if isinstance(o, URIRef) and str(o).startswith(base)
+                    and "/" not in str(o)[len(base):]}
 
         def _on_disk(subtree: str) -> set:
             try:
@@ -1663,7 +1682,7 @@ def create_app(
                     ]
                     cands = [c for c in cands if c]
                     unavailable = ((_on_disk(sub) | await _taken_names(sub, cands))
-                                   - _mine())
+                                   - _mine(sub))
                     for o, candidate in enumerate(cands, start=ordinal):
                         if candidate not in unavailable:
                             ordinal, derived = o, candidate
@@ -3791,7 +3810,7 @@ def create_app(
             doc = graph.value(subject, THE.mdDocument)
             out.append({
                 "uri": str(subject),
-                "guid": str(subject).rstrip("/").rsplit("/", 1)[-1],
+                "guid": _own_guid(subject),
                 "label": str(graph.value(subject, RDFS.label) or subject),
                 "document": str(doc).rsplit("/", 1)[-1] if doc else "",
                 "state": state_of(graph, subject),
@@ -3832,8 +3851,12 @@ def create_app(
 
         if inbox_val is None:
             return []
-        cited = {str(o).rsplit("/", 1)[-1]
-                 for o in graph.objects(None, THE.mdDocument)}
+        # Only a document under this collection's own documents base came
+        # from the drop folder (law 13): a cited IRI elsewhere with the same
+        # file name is a different document.
+        cited = {str(o)[len(docs_base_val):]
+                 for o in graph.objects(None, THE.mdDocument)
+                 if str(o).startswith(docs_base_val)}
         out = []
         for f in inbox_val.list("markdown"):
             if inbox_mod.normalize_filename(f.name) not in cited:
@@ -3857,7 +3880,7 @@ def create_app(
         """One entity, with the graph it was read from."""
         graph = await run_in_threadpool(_dts_store, request)
         for e in _dts_entities(graph):
-            if e["guid"] == guid:
+            if guid and e["guid"] == guid:
                 return e, graph
         raise HTTPException(status_code=404, detail=f"no DTS entity {guid}")
 
@@ -3891,7 +3914,7 @@ def create_app(
         published = URIRef("https://schema.org/datePublished")
         rows = []
         for subject in set(graph.subjects(RDF.type, None)):
-            types = {str(t).rsplit("/", 1)[-1] for t in graph.objects(subject, RDF.type)}
+            types = {str(t) for t in graph.objects(subject, RDF.type)}
             label = graph.value(subject, RDFS.label)
             if not (types & forms and label):
                 continue
@@ -4822,10 +4845,15 @@ def create_app(
             published=str(g.value(subj, URIRef("https://schema.org/datePublished")) or ""),
             status=str(g.value(st, RDFS.label) or "") if st is not None else "")
         data_dir = layout.dir("work_ttl").rstrip("/")
+        own = str(work_namespace(domain_val))
         for t in sorted(g.objects(subj, THE.tag), key=str):
-            guid = str(t).rstrip("/").rsplit("/", 1)[-1]
-            tg = await run_in_threadpool(dispatch, "fs.read",
-                                         {"path": f"{data_dir}/{guid}.ttl"})
+            # Only a record of THIS collection has a file here, named for the
+            # rest of its IRI. Anything else is shown by its full IRI rather
+            # than looked up by its last part (law 13).
+            iri = str(t)
+            guid = iri[len(own):] if iri.startswith(own) else ""
+            tg = ({"ok": False} if not guid or "/" in guid else await run_in_threadpool(
+                dispatch, "fs.read", {"path": f"{data_dir}/{guid}.ttl"}))
             label = ""
             if tg.get("ok"):
                 try:
@@ -4834,7 +4862,7 @@ def create_app(
                         URIRef(str(t)), RDFS.label) or "")
                 except Exception:
                     label = ""
-            side["tags"].append(label or guid)
+            side["tags"].append(label or iri)
         return side
 
     @app.post("/supersede", response_class=HTMLResponse)
@@ -4877,11 +4905,14 @@ def create_app(
                 confirm={"old": sides[0], "new": sides[1]},
                 error="One of these records changed since you checked it; nothing "
                       "was written. Look again before superseding."), status_code=409)
-        guid = new.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        # The replacement is the subject READ from its file, not an IRI made
+        # from the file's name (law 13).
+        if not sides[1]["subject"]:
+            return refuse("The new entity's file does not hold one record.", 409)
         _begin_episode(request, "supersede", old)
         got = await run_in_threadpool(
             request.app.state.dash.dispatch, "record.supersede",
-            {"path": old, "replaced_by": f"work:{guid}", "note": note})
+            {"path": old, "replaced_by": sides[1]["subject"], "note": note})
         if not got.get("ok"):
             err = got.get("error") or {}
             return refuse(str(err.get("message") or err), 409)

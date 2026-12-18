@@ -52,7 +52,10 @@ def test_default_storage_in_di_order_numerically():
     rows = storage_rows(_graph())
     assert [r["di"] for r in rows] == ["1980.32", "2026.9", "2026.223"]
     assert rows[2]["title"] == "Lepers' Hearth"
-    assert rows[2]["thumbnail"] == "http://visualartsdna.org/thumbnails/LepersHearth.jpg"
+    # No thumbnail stated, so the image itself: an address is never made from
+    # another one's text (law 13).
+    assert rows[2]["thumbnail"] == rows[2]["image"]
+    assert "/thumbnails/" not in rows[2]["thumbnail"]
     assert rows[1]["image"] == ""  # no image: still listed, by its DI
 
 
