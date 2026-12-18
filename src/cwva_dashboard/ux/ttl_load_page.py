@@ -16,21 +16,22 @@ def render_ttl_load_card(on: bool) -> str:
     return ('<a href="ttl-load" class="card orange">'
             '<div class="card-title">Load TTL</div>'
             '<div class="card-desc">Turtle files from the staging folder, '
-            'into the sandbox as drafts</div></a>')
+            'with the photos they cite, into the sandbox as drafts</div></a>')
 
 
 def render_ttl_load_page(plan: dict, *, result=None, error="", environment="") -> str:
     where = f" &mdash; {_esc(environment)}" if environment else ""
     if result is not None:
-        rows = "".join(f'<li class="mono">{_esc(p)}</li>' for p in result["written"])
+        loaded = result["written"] + (result.get("photos") or [])
+        rows = "".join(f'<li class="mono">{_esc(p)}</li>' for p in loaded)
         kept = (f'<div class="err">Not archived, still in the folder: '
                 f'{_esc(", ".join(result["not_archived"]))}. Move them out before '
                 "the next load.</div>" if result["not_archived"] else "")
-        body = f"""<div class="notice">Loaded {len(result["written"])} file(s) as drafts.</div>{kept}
+        body = f"""<div class="notice">Loaded {len(loaded)} file(s) as drafts.</div>{kept}
 <div class="card">
   <ul class="files">{rows or '<li>nothing changed</li>'}</ul>
   <div class="note">The originals are in <span class="mono">{_esc(result["archive"])}</span>.
-  Delete them once the load has been distributed. Review the drafts and the checks
+  Delete them once the load has been distributed.{" Photos were copied: the drop folder keeps its own." if result.get("photos") else ""} Review the drafts and the checks
   with Preview Staged; distributing is the save.</div>
   <a href="staged/preview" class="button primary">Preview Staged</a>
   <a href="drafts" class="button">Drafts</a>
@@ -60,19 +61,39 @@ def render_ttl_load_page(plan: dict, *, result=None, error="", environment="") -
     elif not plan["ok"]:
         head += ('<div class="err">Nothing will be loaded until every file below '
                  "is fixed.</div>")
+    photos = plan.get("photos") or []
+    prow = "".join(
+        "<tr>"
+        + (f'<td><img src="{_esc(p["thumb"])}" alt="" style="max-height:7rem"></td>'
+           if p["thumb"] else "<td></td>")
+        + f'<td class="mono">{_esc(p["name"])}</td>'
+        f'<td class="mono">{"<br>".join(_esc(c) for c in p["cited_by"])}</td>'
+        + (f'<td class="err">{"<br>".join(_esc(e) for e in p["errors"])}</td>'
+           if p["errors"] else
+           f'<td>new{", " + "&times;".join(str(n) for n in p["size"]) if p["size"] else ""}, '
+           f'{p["bytes"] // 1024} KB</td>')
+        + "</tr>" for p in photos)
+    ptable = ('<h2 style="font-size:1rem">Photos these files cite</h2>'
+              '<table class="files"><tr><th></th><th>Photo</th><th>Cited by</th><th></th></tr>'
+              f"{prow}</table>" if photos else "")
+    notes = "".join(f"<li>{_esc(n)}</li>" for n in plan.get("notes") or [])
+    ptable += f'<ul class="note">{notes}</ul>' if notes else ""
     table = (f'<table class="files"><tr><th>File</th><th>Goes to</th><th></th></tr>'
              f"{rows}</table>" if items else "")
     button = (f"""<form method="post" action="ttl-load" style="display:inline">
   <input type="hidden" name="fingerprint" value="{_esc(plan['fingerprint'])}">
-  <button type="submit" class="primary">Load {len(items)} file(s)</button>
+  <button type="submit" class="primary">Load {len(items)} file(s){f" and {len(photos)} photo(s)" if photos else ""}</button>
 </form>""" if plan["ok"] and items else "")
     body = f"""{head}
 <div class="card">
   <div class="note">From <span class="mono">{_esc(plan["root"])}</span>. Every file
   is checked before any is written. They become drafts, the originals move to
   <span class="mono">loaded/</span> in the same folder, and nothing reaches the
-  collection until you approve it at Preview Staged.</div>
+  collection until you approve it at Preview Staged. A photo they cite that the
+  collection lacks is copied from the drop folder, where it must have exactly the
+  name the Turtle gives it.</div>
   {table}
+  {ptable}
   {button}
   <a href="ttl-load" class="button">Check again</a>
   <a href="/" style="margin-left:1rem">&larr; dashboard</a>

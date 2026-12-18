@@ -4899,7 +4899,8 @@ def create_app(
         drv = _driver(request)
         return _tl.plan(root, sandbox_root=sandbox_root, layout=layout,
                         work_ns=str(_wns(domain_val)),
-                        uncommitted=drv.qa.uncommitted_paths())
+                        uncommitted=drv.qa.uncommitted_paths(),
+                        image_base=image_base(domain_val), inbox=inbox_val)
 
     @app.get("/ttl-load", response_class=HTMLResponse)
     async def ttl_load_page(request: Request) -> HTMLResponse:
@@ -4931,8 +4932,11 @@ def create_app(
                 p.to_dict(), environment=env, error=str(e)), status_code=500)
         request.app.state.dash.audit.record(
             "ttl.load", {"root": p.root, "written": out["written"],
+                         "photos": out["photos"],
                          "unchanged": out["unchanged"], "archive": out["archive"]},
-            "ok", count=len(out["written"]))
+            "ok", count=len(out["written"]) + len(out["photos"]))
+        for path in out["photos"]:
+            _rec_ingest(request, path)
         for i in p.items:
             if i.dest in out["written"]:
                 _rec(request, "fs.write", {"path": i.dest, "make_parents": True,

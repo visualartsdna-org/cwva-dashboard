@@ -32,6 +32,8 @@ from pathlib import Path
 
 from rdflib import Graph, URIRef
 
+from .gates import _ASSET_PROPERTIES, _DOCUMENT_PROPERTIES
+
 __all__ = ["Draft", "DraftIndex", "graph_diff_lines"]
 
 _HAS_ARTWORK = URIRef("http://visualartsdna.org/model/hasArtwork")
@@ -55,6 +57,9 @@ class Draft:
     #: by re-reading each record when the page is drawn would be the fourth
     #: re-read-per-file mistake in this project.
     refs: list = field(default_factory=list)
+    #: Names of the image and document files the record cites, which is how a
+    #: file named for its title rather than its record is known to belong here.
+    cites: set = field(default_factory=set)
 
     def to_dict(self) -> dict:
         return {"guid": self.guid, "path": self.path, "label": self.label,
@@ -105,14 +110,28 @@ class DraftIndex:
                 loose.append(rel)
 
         # Attachments: a QR, an ingested image, a sidecar. Matched by the GUID in
-        # the name — `qrc_<guid>.jpg` — and otherwise left as their own item,
-        # because a file we cannot attribute is exactly the kind of thing that
-        # should not disappear into somebody's record silently.
+        # the name — `qrc_<guid>.jpg` — or by the one draft that CITES the file:
+        # a photo is named for its title (`CoveredBridge.jpg`) or its pigment,
+        # so the GUID alone left it loose, and discarding the record left the
+        # photo behind to be distributed with the next one (Rick, 2026-12-15).
+        # Cited by two drafts, it belongs to neither: discarding one must not
+        # take the other's picture. Otherwise left as its own item, because a
+        # file we cannot attribute is exactly the kind of thing that should not
+        # disappear into somebody's record silently.
+        asset_dirs = tuple(self.layout.dir(k).strip("/") + "/"
+                           for k in ("image", "document"))
         orphans = []
         for rel in loose:
             hit = _GUID.search(Path(rel).name)
             if hit and hit.group(1) in drafts:
                 drafts[hit.group(1)].files.append(rel)
+                continue
+            owners = []
+            if rel.startswith(asset_dirs):
+                name = Path(rel).name.removesuffix(".ptr")
+                owners = [d for d in drafts.values() if name in d.cites]
+            if len(owners) == 1:
+                owners[0].files.append(rel)
             else:
                 orphans.append(rel)
 
@@ -176,6 +195,8 @@ class DraftIndex:
         except Exception:
             d.label = Path(d.path).name
             return
+        d.cites = {str(o).rsplit("/", 1)[-1] for _s, p, o in g
+                   if p in _ASSET_PROPERTIES or p in _DOCUMENT_PROPERTIES}
         subjects = [s for s in set(g.subjects()) if not str(s).startswith("N")]
         named = [s for s in subjects if hasattr(s, "n3") and not s.n3().startswith("_:")]
         if len(named) != 1:

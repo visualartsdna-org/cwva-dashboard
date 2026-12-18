@@ -1669,7 +1669,10 @@ def render_drafts_page(*, drafts, orphans=(), result=None, back_for=None) -> str
     for d in drafts:
         kinds = ", ".join(d.get("kinds") or [])
         when = _ago(d.get("mtime") or 0)
-        extra = len(d.get("files") or []) - 1
+        # Named, not counted: "where is my photo" is what a count leaves open.
+        others = [str(f).rsplit("/", 1)[-1].removesuffix(".ptr")
+                  for f in d.get("files") or [] if f != d["path"]]
+        more = f" and {len(others) - 3} more" if len(others) > 3 else ""
         href = (back_for(d) if back_for else "")
         rows.append(
             '<li class="draft">'
@@ -1679,7 +1682,7 @@ def render_drafts_page(*, drafts, orphans=(), result=None, back_for=None) -> str
             + (f' <span class="note">{_esc(kinds)}</span>' if kinds else "")
             + f' <span class="note">&middot; {"new" if d.get("new") else "edited"}'
             f' &middot; {_esc(when)}'
-            + (f" &middot; +{extra} file(s)" if extra > 0 else "")
+            + (f' &middot; with {_esc(", ".join(others[:3]))}{more}' if others else "")
             + "</span></span></label>"
             + f'<a class="button" href="/drafts/view?guid={_esc(d["guid"])}">Review</a>'
             + (f'<a class="button" href="{_esc(href)}">Open</a>' if href else "")

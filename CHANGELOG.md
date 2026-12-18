@@ -2,6 +2,22 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.0.12 (2026-12-18)
+
+Nothing to do beyond the usual upgrade.
+
+**Added**
+
+- **Load TTL brings in the photos its files cite.** To add a pigment, put the updated vocabulary file in the staging folder and the swatch photo in the drop folder, under exactly the name the Turtle gives it. The page shows the photo beside the term that cites it, and both go in together as drafts. The photo is copied; the drop folder keeps its own.
+
+**Changed**
+
+- **Load TTL refuses a file that newly cites a photo it cannot find**, and says which file comes close when one does. Before, such a vocabulary file loaded and passed the checks, and its picture was missing once published. It also refuses a photo the collection already has under another name, and two terms in a file citing the same picture.
+
+**Fixed**
+
+- **A draft now includes the photos and documents it cites.** Drafts listed a photo apart from its record, under "Not attributable to a record", and Discard draft left it behind to go out with the next distribution. The photo is now named beside its record and discarded with it, unless another draft cites it too.
+
 ## 1.0.11 (2026-12-14)
 
 Nothing to do beyond the usual upgrade. The notice on a superseded record's page needs cwva-py 5.2.1; with an earlier cwva-py the same facts appear as ordinary rows, and nothing else changes.

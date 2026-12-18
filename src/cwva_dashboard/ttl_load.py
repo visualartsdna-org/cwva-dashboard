@@ -12,6 +12,8 @@ proposal, 2026-11-29, with three amendments agreed:
   moved to `<root>/loaded/<time>/`, still in the user's own folder.
 - **All or nothing.** Every file is read and checked before any is written,
   so a load either happens whole or not at all.
+- **The photos the files cite come with them** (Rick, 2026-12-15), from the drop
+  folder and matched by name: `ttl_photos.py`.
 - **A file may replace a record, but not one with a draft.** Replacing a
   distributed record is half the point, and the review shows the change. A
   record with uncommitted edits would have them silently merged with the file.
@@ -35,7 +37,7 @@ from pathlib import Path
 from rdflib import BNode, Graph, URIRef
 from rdflib.namespace import RDF, RDFS, SKOS
 
-from . import label_rule
+from . import label_rule, ttl_photos
 from .inbox import normalize_filename
 
 __all__ = ["FOLDERS", "LoadPlan", "LoadError", "plan", "apply"]
@@ -84,10 +86,13 @@ class LoadPlan:
     root: str
     items: list
     problems: list            # about the folder itself, not one file
+    photos: list = field(default_factory=list)   # ttl_photos.Photo, to come with them
+    notes: list = field(default_factory=list)    # said, not refused
 
     @property
     def ok(self) -> bool:
-        return not self.problems and not any(i.errors for i in self.items)
+        return not self.problems and not any(
+            i.errors for i in [*self.items, *self.photos])
 
     @property
     def fingerprint(self) -> str:
@@ -96,17 +101,27 @@ class LoadPlan:
         for i in self.items:
             h.update(f"{i.folder}/{i.name}\0{i.action}\0".encode())
             h.update(hashlib.sha256(i.data).digest())
+        for p in self.photos:
+            h.update(f"{p.dest}\0".encode())
+            h.update(hashlib.sha256(p.data).digest())
         return h.hexdigest()[:16]
 
     def to_dict(self) -> dict:
         return {"root": self.root, "ok": self.ok, "fingerprint": self.fingerprint,
                 "problems": list(self.problems),
-                "items": [i.to_dict() for i in self.items]}
+                "items": [i.to_dict() for i in self.items],
+                "photos": [p.to_dict() for p in self.photos],
+                "notes": list(self.notes)}
 
 
 def plan(root, *, sandbox_root, layout, work_ns: str, uncommitted=(),
-         max_bytes: int = 50 * 1024 * 1024) -> LoadPlan:
-    """Read and check everything under ``root``; write nothing anywhere."""
+         max_bytes: int = 50 * 1024 * 1024, image_base: str = "",
+         inbox=None) -> LoadPlan:
+    """Read and check everything under ``root``; write nothing anywhere.
+
+    ``image_base`` arms the photo check (`ttl_photos.py`), and ``inbox`` is the
+    drop folder it takes photos from.
+    """
     base = Path(root).expanduser()
     sandbox = Path(sandbox_root)
     dirty = set(uncommitted)
@@ -142,7 +157,12 @@ def plan(root, *, sandbox_root, layout, work_ns: str, uncommitted=(),
         if key in seen:
             i.errors.append(f"same name as {seen[key].folder}/{seen[key].name}")
         seen[key] = i
-    return LoadPlan(str(base), items, problems)
+    photos, notes = [], []
+    if image_base:
+        photos, notes = ttl_photos.match(
+            items, sandbox=sandbox, image_dir=layout.dir("image"),
+            image_base=image_base, inbox=inbox, dirty=dirty, max_bytes=max_bytes)
+    return LoadPlan(str(base), items, problems, photos, notes)
 
 
 def _check(item: Item, path: Path, sandbox: Path, folder: str, work_ns: str,
@@ -230,11 +250,18 @@ def apply(load: LoadPlan, fileops, *, now: float | None = None) -> dict:
     """
     if not load.ok:
         raise LoadError("the load has errors; nothing was written")
-    written: list[tuple[Item, bytes | None]] = []
+    written: list = []           # (Item or Photo, the bytes it replaced or None)
+    current = None
     try:
+        # Photos first, so no moment exists where a record cites a missing one.
+        for p in load.photos:
+            current = p
+            fileops.write_bytes(p.dest, p.data, make_parents=True)
+            written.append((p, None))
         for i in load.items:
             if i.action == "unchanged":
                 continue
+            current = i
             before = fileops.read_bytes(i.dest) if i.action == "replace" else None
             fileops.write_bytes(i.dest, i.data, make_parents=True)
             written.append((i, before))
@@ -247,7 +274,7 @@ def apply(load: LoadPlan, fileops, *, now: float | None = None) -> dict:
                     fileops.write_bytes(i.dest, before)
             except Exception:
                 pass
-        raise LoadError(f"writing {i.dest} failed ({e}); this load's other "
+        raise LoadError(f"writing {current.dest} failed ({e}); this load's other "
                         "files were put back") from e
 
     stamp = time.strftime("%Y-%m-%dT%H%M%S", time.localtime(now))
@@ -262,6 +289,7 @@ def apply(load: LoadPlan, fileops, *, now: float | None = None) -> dict:
             archived.append(f"{i.folder}/{i.name}")
         except OSError:
             left.append(f"{i.folder}/{i.name}")
-    return {"written": [i.dest for i, _ in written],
+    return {"written": [i.dest for i, _ in written if isinstance(i, Item)],
+            "photos": [p.dest for p in load.photos],
             "unchanged": [i.dest for i in load.items if i.action == "unchanged"],
             "archive": str(archive), "archived": archived, "not_archived": left}
