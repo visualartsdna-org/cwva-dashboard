@@ -21,7 +21,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from rdflib import Graph, URIRef
+from rdflib import BNode, Graph, URIRef
 
 from .. import referents as _referents
 from ..sandbox.pointers import (
@@ -88,7 +88,10 @@ _ASSET_PROPERTIES = frozenset(
 )
 # property -> a type its SUBJECT must carry for the reference to be an asset
 # reference at all. Absent from this map means "always an asset reference".
-_ASSET_SUBJECT_TYPE = {_SCHEMA_CONTENT_URL: _SCHEMA_VIDEOOBJECT}
+#: An image may be a node too (1.1.0): a work's `schema:image` is then an
+#: ImageObject whose contentUrl is the file, checked here like a video's.
+_SCHEMA_IMAGEOBJECT = URIRef("https://schema.org/ImageObject")
+_ASSET_SUBJECT_TYPE = {_SCHEMA_CONTENT_URL: (_SCHEMA_VIDEOOBJECT, _SCHEMA_IMAGEOBJECT)}
 
 # DELIBERATELY NOT GATED: schema:thumbnailUrl.
 #
@@ -421,7 +424,12 @@ def asset_reference_gate(
         # Context-dependent properties: schema:contentUrl is a file reference in
         # a VideoObject and a site link on a work. Wrong subject -> not ours.
         need_type = _ASSET_SUBJECT_TYPE.get(p)
-        if need_type is not None and (_s, _RDF_TYPE, need_type) not in graph:
+        if need_type is not None and not any(
+                (_s, _RDF_TYPE, t) in graph for t in need_type):
+            continue
+        # A NODE as the object (`schema:image [ a schema:ImageObject … ]`) is
+        # not itself a file: its contentUrl is, and is checked on its own line.
+        if isinstance(o, BNode):
             continue
         _props, base, subdir, managed_only = family
         v = str(o)

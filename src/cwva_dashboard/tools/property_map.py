@@ -74,6 +74,10 @@ DERIVED_QRCODE = "derived_qrcode"  # vad:qrcode — a URL built from the guid
 # cannot exec — law 2). The user supplies a filename and, optionally, a
 # description; everything else is determined.
 COMPOSITE_VIDEO = "composite_video"
+# The ninth, the same idea for a work's IMAGE (Rick, 2026-12-28): one
+# schema:ImageObject per file, carrying the date the work's images are ordered
+# by. Entities' images are not written through this map and stay plain IRIs.
+COMPOSITE_IMAGE = "composite_image"
 
 
 @dataclass(frozen=True)
@@ -91,6 +95,10 @@ class Property:
     #: width need a unit, which now comes from the profile's measurement system
     #: rather than from a field on every record (Rick, 2026-09-14).
     needs: tuple = ()
+    #: A file field that takes SEVERAL files (Rick, 2026-12-28: "Build
+    #: multiple images and videos"). Its schema is an array of names; each name
+    #: becomes one object, and for a composite one node.
+    many: bool = False
 
 
 def _row(p, field, shape, description, **json):
@@ -124,9 +132,9 @@ PROPERTY_MAP: dict[str, Property] = {
              "vad:hasArtistProfile CURIE or IRI, e.g. work:<guid>."),
         Property(str(VAD.qrcode), "qrcode", DERIVED_QRCODE,
                  "vad:qrcode — derived from the GUID, never typed."),
-        _row(SCHEMA.image, "image", FILE_IRI,
-             "Image filename (schema:image = images base + name).",
-             **{"x-file-kind": "image"}),
+        Property(str(SCHEMA.image), "image", COMPOSITE_IMAGE,
+                 "Image filenames (schema:image = images base + name); one or more.",
+                 json={"x-file-kind": "image"}, many=True),
         _row(SCHEMA.height, "height", QUANTITY, "Height value."),
         _row(SCHEMA.width, "width", QUANTITY, "Width value."),
         _row(SCHEMA.depth, "depth", QUANTITY, "Depth value."),
@@ -136,9 +144,10 @@ PROPERTY_MAP: dict[str, Property] = {
              "vad:background CURIE/IRI — the Entity this work is displayed against.",
              **{"x-entity-ref": "backgrounds"}),
         _row(THE.tag, "tags", VOCAB_IRI, "the:tag references.", array=True),
-        _row(SCHEMA.video, "video", COMPOSITE_VIDEO,
-             "Video filename (schema:video — a VideoObject built from the file).",
-             **{"x-file-kind": "video"}),
+        Property(str(SCHEMA.video), "video", COMPOSITE_VIDEO,
+                 "Video filenames (schema:video — one VideoObject built from each "
+                 "file).",
+                 json={"x-file-kind": "video"}, many=True),
     )
 }
 
@@ -275,9 +284,14 @@ def schema_from_template(
                     f"{spec['description'].rstrip('.')} in {unit_name}."
                 )
                 spec["x-unit"] = unit_name
-        elif prop.shape in (FILE_IRI, COMPOSITE_VIDEO):
+        elif prop.shape in (FILE_IRI, COMPOSITE_VIDEO, COMPOSITE_IMAGE):
             kind = prop.json.get("x-file-kind", "image")
-            spec["type"] = "string"
+            if prop.many:
+                spec["type"] = "array"
+                spec["items"] = {"type": "string"}
+                spec["x-one-or-many"] = True
+            else:
+                spec["type"] = "string"
             spec["x-file-ref"] = subtree.get(kind, images_dir)
             # `image` is the default kind, so saying so adds a key the renderer
             # already assumes — and an extra key is a difference to explain
@@ -315,6 +329,8 @@ def schema_from_template(
                 "type": "string", "format": "date",
                 "description": "Optional schema:uploadDate; defaults to today.",
             }
+            from .record_tools import VIDEO_DURATIONS_SPEC
+            props["video_durations"] = dict(VIDEO_DURATIONS_SPEC)
         # Required unless it only applies when something else is filled in.
         # `depends_on` is checked at build time (graph_from_template), where both
         # values are in hand; the schema cannot express "required if".
@@ -409,19 +425,26 @@ def graph_from_template(
         elif prop.shape == DATE:
             g.add((subj, pred, Literal(str(raw), datatype=XSD.date)))
         elif prop.shape == FILE_IRI:
-            g.add((subj, pred, URIRef(img_base + str(raw))))
+            from .record_tools import file_names
+            for name in file_names(raw):
+                g.add((subj, pred, URIRef(img_base + name)))
         elif prop.shape in (VOCAB_IRI, RECORD_IRI):
             for one in (raw if isinstance(raw, list) else [raw]):
                 g.add((subj, pred, expand(str(one))))
+        elif prop.shape == COMPOSITE_IMAGE:
+            from .record_tools import add_images
+
+            add_images(g, subj, img_base, raw)
         elif prop.shape == COMPOSITE_VIDEO:
             # Delegated to the record tool's own builder rather than restated
             # here. A second copy of a shape is a second thing to keep in step,
             # and this one has four derived properties to get wrong.
-            from .record_tools import _add_video
+            from .record_tools import add_videos
 
-            _add_video(g, subj, img_base, str(raw),
+            add_videos(g, subj, img_base, raw,
                        description=values.get("video_description"),
                        duration=values.get("video_duration"),
+                       durations=values.get("video_durations"),
                        upload_date=values.get("video_upload_date"),
                        # What the record knows about itself, for the derived
                        # description. Read from `values` rather than from the

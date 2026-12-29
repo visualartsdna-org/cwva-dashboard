@@ -2562,6 +2562,10 @@ def _file_slot(slot: Mapping[str, Any], field: Mapping[str, Any],
     # "unchanged", and the same words the Refresh list script puts there.
     first = f"{val} &mdash; unchanged" if val else "- choose -"
     opts = [f'<option value="{val}" selected>{first}</option>']
+    if field.get("many") and val:
+        # A field holding several files can lose one (1.1.0). Never offered on
+        # a single-valued field, where emptying the slot is the way to clear.
+        opts.append('<option value="">&mdash; remove &mdash;</option>')
     for c in field.get("candidates") or []:
         if c["value"] == slot["value"]:
             continue
@@ -2574,7 +2578,22 @@ def _file_slot(slot: Mapping[str, Any], field: Mapping[str, Any],
     # 2026-09-27 — the same finding, on the other form).
     row += _refresh_row(slot["name"], field.get("subtree", ""),
                         field.get("file_kind", "image"))
+    if slot.get("add"):
+        what = "video" if field.get("file_kind") == "video" else "file"
+        row = f'<div class="note">Add a {what}:</div>' + row
+    # A slot's OWN parts: each video has its own description (1.1.0).
+    row += "".join(_part_box(part) for part in slot.get("parts") or [])
     return row if single else f'<div class="slot">{row}</div>'
+
+
+def _part_box(part: Mapping[str, Any]) -> str:
+    """A part of a composite the user owns, such as a video's description."""
+    return (f'<div class="field wide" style="margin-top:.6rem">'
+            f'<label for="{_esc(part["name"])}">{_esc(part["label"])}</label>'
+            f'<textarea id="{_esc(part["name"])}" name="{_esc(part["name"])}" '
+            f'rows="3">{_esc(part["value"])}</textarea>'
+            + (f'<div class="note">{_esc(part["note"])}</div>' if part.get("note") else "")
+            + "</div>")
 
 
 def _edit_widget(f: Mapping[str, Any]) -> str:
@@ -2601,15 +2620,11 @@ def _edit_widget(f: Mapping[str, Any]) -> str:
         )
         # THE PARTS OF A COMPOSITE THE USER OWNS — the video description, which
         # was preserved across a file swap and had nowhere to be typed.
-        parts = "".join(
-            f'<div class="field wide" style="margin-top:.6rem">'
-            f'<label for="{_esc(part["name"])}">{_esc(part["label"])}</label>'
-            f'<textarea id="{_esc(part["name"])}" name="{_esc(part["name"])}" '
-            f'rows="3">{_esc(part["value"])}</textarea>'
-            + (f'<div class="note">{_esc(part["note"])}</div>' if part.get("note") else "")
-            + "</div>"
-            for part in f.get("parts") or []
-        )
+        # When the slots carry their own parts (several videos), they are
+        # drawn under each slot, not again here.
+        per_slot = any(slot.get("parts") for slot in f.get("items") or [])
+        parts = "" if per_slot else "".join(
+            _part_box(part) for part in f.get("parts") or [])
         return picked + tail + parts
 
     if kind == "reference":

@@ -160,7 +160,8 @@ def test_clearing_the_video_removes_the_NODE(record):
 
     g, bn = _video_node(root, path)
     assert bn is None
-    assert (None, SCHEMA.contentUrl, None) not in g
+    assert (None, URIRef("http://www.w3.org/1999/02/22-rdf-syntax-ns#type"), SCHEMA.VideoObject) not in g
+    assert not [o for o in g.objects(None, SCHEMA.contentUrl) if str(o).endswith(".mp4")]
 
 
 # -- the description becomes editable (§14.7, deferred once) ------------------

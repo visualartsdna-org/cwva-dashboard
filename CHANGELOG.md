@@ -2,6 +2,24 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.1.0 (2026-12-29)
+
+Nothing to do beyond the usual upgrade.
+
+**Added**
+
+- **A work can have several images and several videos.** On a profile's entry form, the image and video pickers now take more than one file (ctrl-click, or cmd-click on a Mac). Each video becomes its own entry on the record, with its duration read from its own file and the same upload date.
+- **A new work's images are recorded the way its videos are**: each is its own entry, with the file, a title taken from the file name, and the date it was added, which is what cwva-py orders a work's images by, newest first. Existing works keep their images as they are, and an image added to one in Edit Record arrives in the new form, so a work can hold both. Entities' images are unchanged.
+- **Edit Record shows every image and every video** a work has, each with its own picker and a choice to remove it, plus one more picker to add another. Each video has its own description box.
+
+**Changed**
+
+- **A typed video description or duration is refused when several videos are chosen**, because it would describe each of them with words meant for one. Leave them empty: durations are read from the files, and each video can be described in Edit Record.
+
+**Fixed**
+
+- **Edit Record no longer drops a work's second video.** It showed only the first, so changing the video on a record that had two (one loaded with Load TTL, say) kept only one.
+
 ## 1.0.13 (2026-12-18)
 
 Nothing to do beyond the usual upgrade.

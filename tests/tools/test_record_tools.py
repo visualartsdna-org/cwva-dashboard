@@ -4,7 +4,7 @@ in the QA content tree."""
 from __future__ import annotations
 
 import pytest
-from rdflib import Graph, Literal, URIRef
+from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import RDF, RDFS, SKOS, XSD
 
 from cwva_dashboard.sandbox.fileops import FileOps
@@ -37,6 +37,18 @@ def env(tmp_path):
     return build_default_registry(domain=TEST_DOMAIN), FileOps(sb), sb
 
 
+def _image_urls(g, subj):
+    """A work's image addresses: since 1.1.0 each is an ImageObject's
+    contentUrl, dated (Rick, 2026-12-28)."""
+    out = set()
+    for o in g.objects(subj, SCHEMA.image):
+        assert isinstance(o, BNode), f"a new work's image is a node, got {o}"
+        assert (o, RDF.type, SCHEMA.ImageObject) in g
+        assert g.value(o, SCHEMA.uploadDate) is not None
+        out.add(g.value(o, SCHEMA.contentUrl))
+    return out
+
+
 def _make(reg, ops, **overrides):
     args = {**FULL, **overrides}
     dr = reg.dispatch("record.new_work", args, ops)
@@ -66,7 +78,7 @@ def test_new_work_maps_core_fields(env):
     assert (subj, SCHEMA.identifier, Literal("abc-123")) in g
     assert (subj, SCHEMA.datePublished, Literal("2026-05-25", datatype=XSD.date)) in g
     assert (subj, VAD.hasPaper, URIRef("http://visualartsdna.org/thesaurus/StrathmoreWatercolorColdPressBlock")) in g
-    assert (subj, SCHEMA.image, URIRef("http://visualartsdna.org/images/IMG_1525.JPG")) in g
+    assert URIRef("http://visualartsdna.org/images/IMG_1525.JPG") in _image_urls(g, subj)
 
 
 def test_quantitative_value_bnodes(env):
@@ -207,6 +219,17 @@ def test_parity_isomorphic_with_oracle_output(env):
     )
     generated = _graph(sb, res)
     oracle = Graph().parse(data=ORACLE_SAMPLE, format="turtle")
+
+    # The image is the SECOND deliberate difference (1.1.0, Rick 2026-12-28):
+    # the oracle cites it as a plain IRI, a new work as a dated ImageObject.
+    # Checked on its own, then taken out of both sides of the comparison.
+    subj = WORK["9ab1a6d0-fcac-4396-bb6f-60d2464b18be"]
+    assert {str(u) for u in _image_urls(generated, subj)} == \
+        {str(o) for o in oracle.objects(subj, SCHEMA.image)}
+    for node in list(generated.objects(subj, SCHEMA.image)):
+        generated.remove((node, None, None))
+    generated.remove((subj, SCHEMA.image, None))
+    oracle.remove((subj, SCHEMA.image, None))
 
     _both, only_oracle, only_generated = graph_diff(oracle, generated)
     assert len(only_oracle) == 0, only_oracle.serialize(format="turtle")
@@ -406,7 +429,7 @@ def test_digital_optional_3d_and_background(env):
     g = _graph(sb, _make_digital(reg, ops, guid="d2",
                                  image="fern.png", image3d="fern.glb", background="the:Black"))
     subj = WORK["d2"]
-    assert (subj, SCHEMA.image, URIRef("http://visualartsdna.org/images/fern.png")) in g
+    assert URIRef("http://visualartsdna.org/images/fern.png") in _image_urls(g, subj)
     assert (subj, VAD.image3d, URIRef("http://visualartsdna.org/images/fern.glb")) in g
     assert (subj, VAD.background, THE.Black) in g
 
@@ -462,7 +485,7 @@ def test_domain_derives_work_namespace_and_image_base_keeps_commons(tmp_path):
     g = Graph().parse(sb.root / dr.result["path"], format="turtle")
 
     # image base derives from the domain too
-    assert (subj, SCHEMA.image, URIRef("http://debbiesDomain.art/images/IMG_1525.JPG")) in g
+    assert URIRef("http://debbiesDomain.art/images/IMG_1525.JPG") in _image_urls(g, subj)
     # a work: CURIE resolves under the deployer's domain
     assert (subj, VAD.hasArtistProfile, URIRef("http://debbiesDomain.art/work/xyz")) in g
     # vad:/the: are commons — NEVER derived from domain

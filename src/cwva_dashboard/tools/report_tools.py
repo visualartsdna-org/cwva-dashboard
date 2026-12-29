@@ -61,6 +61,19 @@ def parse_di(di: str):
 
 
 _THUMBNAIL_URL = URIRef("https://schema.org/thumbnailUrl")
+_CONTENT_URL = URIRef("https://schema.org/contentUrl")
+
+
+def _image_iris(graph: Graph, work) -> list[str]:
+    """A work's image addresses, whichever shape each is in: a plain IRI, or
+    an ImageObject's contentUrl (1.1.0)."""
+    out = []
+    for o in graph.objects(work, _IMAGE) if work is not None else ():
+        if isinstance(o, BNode):
+            o = graph.value(o, _CONTENT_URL)
+        if o is not None:
+            out.append(str(o))
+    return sorted(out)
 
 
 def _thumbnail(graph: Graph, work, image: str) -> str:
@@ -83,7 +96,7 @@ def storage_rows(graph: Graph, storage_class: str = "") -> list[dict]:
             continue
         work = graph.value(prov, _HAS_ARTWORK)
         label = graph.value(work, _LABEL) if work is not None else None
-        images = sorted(str(o) for o in graph.objects(work, _IMAGE)) if work is not None else []
+        images = _image_iris(graph, work)
         rows.append({
             "di": str(di), "year": parsed[1], "item": parsed[2],
             "work": str(work) if work is not None else "",
@@ -119,7 +132,7 @@ def registry_rows(graph: Graph, profile: str) -> dict:
         raise ToolError("not_found", f"no artist profile {profile}")
     rows = []
     for w in set(graph.subjects(_PROFILE, p)):
-        img = sorted(str(o) for o in graph.objects(w, _IMAGE))
+        img = _image_iris(graph, w)
         qr = graph.value(w, _QRCODE)
         created = graph.value(w, _CREATED)
         rows.append({
@@ -157,6 +170,10 @@ def _value(graph: Graph, prop: str, o) -> dict:
     """One cell: text, and a link or a picture where the Groovy had one."""
     if isinstance(o, Literal):
         return {"text": str(o)}
+    if isinstance(o, BNode) and prop in _PICTURES and graph.value(o, _CONTENT_URL):
+        # an image (or video) node: shown as the picture it names
+        iri = str(graph.value(o, _CONTENT_URL))
+        return {"text": iri, "href": iri, "image": iri, "width": _PICTURES[prop]}
     if isinstance(o, BNode):
         # a dimension or an NFT node: its own label says it ("15 inches")
         label = graph.value(o, _LABEL)

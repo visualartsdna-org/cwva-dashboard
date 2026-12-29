@@ -7,7 +7,7 @@ The hub is the page the dashboard opens on. Across the top are the logo, which a
 Where the collection is made. Its first section, **Content Management**, holds the cards you use most. Each card has a small handle in its corner: drag it to arrange the cards the way you work, and the arrangement is kept.
 
 - **One card per artist profile**, such as a watercolour profile or a Blender profile. A profile is what an artist makes in one medium, and its card opens the entry form for a new work in it, with the fields that medium needs. A red card is a profile with no form yet: open it to choose its fields.
-- **Edit Record** opens any existing work or entity and lets you change its fields, including replacing its image or document under the same name.
+- **Edit Record** opens any existing work or entity and lets you change its fields, including replacing its image or document under the same name. A work may have several images and videos: each has its own picker, with a choice to remove it, and one more picker adds another. Each video has its own description.
 - **Delete Record** removes a record, as a draft for review. It refuses while any other record still cites or describes it, and lists those statements, so nothing is left pointing at a record that is gone. Several records can go together.
 - **Supersede Entity** replaces an entity with a revised one, for a criticism whose document changed after it went through DTS. Make the new entity first, then supersede the old one: the old record is kept, marked as replaced, with a link to the new one, so nothing that cites it breaks. Before anything is written it shows both records in full, side by side.
 - **Update workOnSite** reads the artist's websites and records which works appear on them.

@@ -56,7 +56,7 @@ The page says why. "Port already in use": another cwva-py, or another dashboard'
 
 ## A video's duration has to be typed
 
-ffmpeg is not installed, so the dashboard cannot read the duration from the file. Install it, or type the duration.
+ffmpeg is not installed, so the dashboard cannot read the duration from the file. Install it, or type the duration. A typed duration describes one video, so when a work has several, install ffmpeg: each video's duration is then read from its own file.
 
 ## An error mentioning "PermissionError"
 

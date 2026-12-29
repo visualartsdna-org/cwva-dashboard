@@ -52,7 +52,7 @@ from .base import Tool, ToolError
 # record: "PermissionError: … property_map.py" (2026-09-16). Everything a tool
 # handler can reach must be imported while the trusted parent is still building
 # the registry.
-from .property_map import COMPOSITE_VIDEO, PROPERTY_MAP
+from .property_map import COMPOSITE_IMAGE, COMPOSITE_VIDEO, PROPERTY_MAP
 
 __all__ = ["build_edit_tools", "read_instance", "write_instance", "EDITABLE",
            "READ_ONLY", "WORKS", "ENTITIES", "group_of", "is_deprecated", "submitted_value"]
@@ -333,6 +333,38 @@ def bnodes_of(objects) -> list:
     return [o for o in objects if isinstance(o, BNode)]
 
 
+def takes_many(pred: str) -> bool:
+    """Does the property map let this field hold several files (1.1.0)?"""
+    prop = PROPERTY_MAP.get(str(pred))
+    return bool(prop is not None and prop.many)
+
+
+#: The slot that adds a file to a multi-valued field. Its name is the
+#: predicate and this suffix, so it can never collide with a numbered slot.
+ADD_SLOT = "add"
+
+
+def _image_file(g: Graph, obj) -> str:
+    """The file name an image object names: the IRI's own, or an ImageObject's
+    contentUrl. "" for a node that names no file."""
+    if isinstance(obj, BNode):
+        content = g.value(obj, _SCHEMA_CONTENT_URL)
+        return str(content).rsplit("/", 1)[-1] if content is not None else ""
+    return str(obj).rsplit("/", 1)[-1]
+
+
+def _video_part(name: str, value: str) -> dict:
+    return {
+        "key": "description",
+        "name": name,
+        "label": "video description",
+        "kind": "textarea",
+        "value": value,
+        "note": ("What the video is, in your words. Left empty, the record "
+                 "describes it from what it knows."),
+    }
+
+
 def _composite_shape(pred: str) -> str:
     """The property map's shape for this predicate, when it builds a whole node
     from one file. Empty for everything else — this module does not otherwise
@@ -423,7 +455,63 @@ def _field_for(g: Graph, pred, objects, prefixes, file_kinds=None,
     # editing the label left `schema:name` behind, so the node disagreed with
     # itself. The property map knows the shape — so ask it.
     spec = (file_kinds or {}).get(str(pred))
+    prop = PROPERTY_MAP.get(str(pred))
+    if spec and prop is not None and prop.shape == COMPOSITE_IMAGE:
+        # A WORK'S IMAGES, in either shape (Rick, 2026-12-28): a plain IRI, as
+        # every existing work has, or an ImageObject node, as a new work's
+        # are. One slot per image either way, by file name, plus one to add.
+        # The first slot keeps the predicate as its name when it is the only
+        # image, so replacing it stays the one-for-one replacement it was.
+        names = sorted(_image_file(g, o) for o in objects if _image_file(g, o))
+        slots = ([{"name": str(pred), "value": names[0]}] if len(names) == 1
+                 else [{"name": f"{pred}{_SUB}{i}", "value": n}
+                       for i, n in enumerate(names)])
+        slots.append({"name": f"{pred}{_SUB}{ADD_SLOT}", "value": "", "add": True})
+        return {**base, "mode": EDITABLE, "kind": "file",
+                "composite": COMPOSITE_IMAGE,
+                "file_kind": spec["kind"], "subtree": spec["subtree"],
+                "multiple": True, "many": True, "items": slots,
+                "value": ", ".join(names)}
     composite = _composite_shape(str(pred))
+    if composite and bnodes_of(objects) and takes_many(str(pred)):
+        # ONE SLOT PER VIDEO, each with its own description, and one more to
+        # add a video (1.1.0). Ordered by file name so the form is the same
+        # every time it opens: blank nodes have no order of their own.
+        nodes = sorted(
+            bnodes_of(objects),
+            key=lambda n: str(g.value(n, _SCHEMA_CONTENT_URL) or ""))
+        # One video keeps the names a single video has always posted under,
+        # the predicate and its description; several are numbered.
+        items = []
+        for i, node in enumerate(nodes):
+            content = g.value(node, _SCHEMA_CONTENT_URL)
+            slot = str(pred) if len(nodes) == 1 else f"{pred}{_SUB}{i}"
+            items.append({
+                "name": slot,
+                "value": str(content).rsplit("/", 1)[-1] if content else "",
+                "parts": [_video_part(
+                    f"{pred}{_SUB}description" if len(nodes) == 1
+                    else f"{slot}{_SUB}description",
+                    str(g.value(node, _SCHEMA_DESCRIPTION) or ""))],
+            })
+        add = f"{pred}{_SUB}{ADD_SLOT}"
+        items.append({"name": add, "value": "", "add": True,
+                      "parts": [_video_part(f"{add}{_SUB}description", "")]})
+        return {**base, "mode": EDITABLE, "kind": "file", "composite": composite,
+                "file_kind": (spec or {}).get("kind", "video"),
+                "subtree": (spec or {}).get("subtree", ""),
+                "multiple": True, "many": True, "items": items,
+                # Flattened, so a changed description is noticed however many
+                # videos there are.
+                # The add slot's description means nothing without a file, and
+                # with one the file itself is the change.
+                "parts": [part for it in items if not it.get("add")
+                          for part in it["parts"]],
+                "value": ", ".join(it["value"] for it in items if it["value"]),
+                "warning": ("Changing a video's FILE replaces that video: its "
+                            "title, thumbnail and duration are read from the "
+                            "file, not typed. Choose \u2014 remove \u2014 to "
+                            "take a video off the record.")}
     if composite and bnodes_of(objects):
         node = bnodes_of(objects)[0]
         content = g.value(node, _SCHEMA_CONTENT_URL)
@@ -503,6 +591,19 @@ def _field_for(g: Graph, pred, objects, prefixes, file_kinds=None,
         # every gate, because the file genuinely exists). The remedy for a wrong
         # image is a NEW file, and the drop folder is where new files are.
         names = [str(o).rsplit("/", 1)[-1] for o in sorted(objects, key=str)]
+        if takes_many(str(pred)):
+            # A FIELD THAT TAKES SEVERAL FILES (1.1.0) always has one empty slot
+            # more, to add one. The first slot keeps the predicate as its name
+            # when it is the only file, so replacing a work's one image is still
+            # the one-for-one replacement it has always been.
+            slots = ([{"name": str(pred), "value": names[0]}] if len(names) == 1
+                     else [{"name": f"{pred}{_SUB}{i}", "value": n}
+                           for i, n in enumerate(names)])
+            slots.append({"name": f"{pred}{_SUB}{ADD_SLOT}", "value": "", "add": True})
+            return {**base, "mode": EDITABLE, "kind": "file",
+                    "file_kind": spec["kind"], "subtree": spec["subtree"],
+                    "multiple": True, "many": True, "items": slots,
+                    "value": ", ".join(names)}
         return {**base, "mode": EDITABLE, "kind": "file",
                 "file_kind": spec["kind"], "subtree": spec["subtree"],
                 "multiple": len(objects) > 1,
@@ -725,9 +826,87 @@ def _rebuild_bnode(new: Graph, old: Graph, subject, pred, label: str,
     return ""
 
 
+def _rebuild_images(new: Graph, old: Graph, subject, pred, field: dict,
+                    values: dict, image_base: str, *, as_nodes: bool) -> None:
+    """A work's images, slot by slot. An image whose slot did not change is
+    copied across in the shape it had, IRI or node: existing works are not
+    converted (Rick, 2026-12-28). A NEW file becomes an ImageObject on a work,
+    and a plain IRI on anything else. An emptied slot removes its image."""
+    from .record_tools import add_images
+
+    by_file = {}
+    for obj in old.objects(subject, pred):
+        name = _image_file(old, obj)
+        if name:
+            by_file.setdefault(name, obj)
+    for item in field.get("items") or []:
+        picked = str(values.get(item["name"], item["value"])).strip()
+        if picked.startswith(REPLACE_WITH):
+            picked = picked[len(REPLACE_WITH):]
+        if not picked:
+            continue
+        original = by_file.get(picked) if picked == item["value"] else None
+        if original is not None:
+            new.add((subject, pred, original))
+            if isinstance(original, BNode):
+                _copy_subtree(new, old, original)
+        elif as_nodes:
+            add_images(new, subject, image_base, [picked])
+        else:
+            new.add((subject, pred, URIRef(image_base + picked)))
+
+
+def _rebuild_videos(new: Graph, old: Graph, subject, pred, field: dict,
+                    values: dict, image_base: str, derived: dict, *,
+                    work_label: str = "", type_local: str = "") -> None:
+    """Every video of a field that takes several, one slot at a time.
+
+    A slot keeps the node it was rendered from — found by that node's file,
+    never by position, because blank nodes have no order — so its description
+    and upload date carry over, and a video whose slot did not change is
+    copied across untouched. An emptied slot removes its video; the add slot,
+    filled, adds one. `derived["durations"]` maps a file name to the duration
+    the trusted layer read from it."""
+    by_file = {}
+    for node in (o for o in old.objects(subject, pred) if isinstance(o, BNode)):
+        content = old.value(node, _SCHEMA_CONTENT_URL)
+        if content is not None:
+            by_file.setdefault(str(content).rsplit("/", 1)[-1], node)
+    durations = dict(derived.get("durations") or {})
+    picks = [str(values.get(it["name"], it["value"])).strip()
+             for it in field.get("items") or []]
+    picks = [x for x in picks if x]
+    # A caller that read ONE duration for a field holding one video says it
+    # without naming the file, as the single-video editor always has.
+    if derived.get("duration") and len(picks) == 1 and picks[0] not in durations:
+        durations[picks[0].removeprefix(REPLACE_WITH)] = derived["duration"]
+    for item in field.get("items") or []:
+        picked = str(values.get(item["name"], item["value"])).strip()
+        if picked.startswith(REPLACE_WITH):
+            picked = picked[len(REPLACE_WITH):]
+        if not picked:
+            continue
+        part = (item.get("parts") or [None])[0]
+        said_text = (str(values.get(part["name"], part["value"])) if part else None)
+        original = by_file.get(item["value"]) if item["value"] else None
+        if (original is not None and picked == item["value"] and part
+                and said_text.strip() == str(part["value"]).strip()
+                and picked not in durations):
+            new.add((subject, pred, original))
+            _copy_subtree(new, old, original)
+            continue
+        _rebuild_composite(
+            new, old, subject, pred, picked, image_base,
+            {"duration": durations.get(picked)} if durations.get(picked) else {},
+            said={"description": said_text} if part else None,
+            work_label=work_label, type_local=type_local, original=original,
+            use_first=False)
+
+
 def _rebuild_composite(new: Graph, old: Graph, subject, pred, filename: str,
                        image_base: str, derived: dict, said: dict | None = None,
-                       work_label: str = "", type_local: str = "") -> None:
+                       work_label: str = "", type_local: str = "",
+                       original=None, use_first: bool = True) -> None:
     """Re-make a composite node (`schema:video`) around a new file.
 
     What is DERIVED is recomputed — label, name, thumbnail URL, contentUrl —
@@ -742,8 +921,9 @@ def _rebuild_composite(new: Graph, old: Graph, subject, pred, filename: str,
     """
     from .record_tools import _add_video
 
-    originals = [o for o in old.objects(subject, pred) if isinstance(o, BNode)]
-    original = originals[0] if originals else None
+    if original is None and use_first:
+        originals = [o for o in old.objects(subject, pred) if isinstance(o, BNode)]
+        original = originals[0] if originals else None
     keep_description = old.value(original, _SCHEMA_DESCRIPTION) if original else None
     # WHAT THE USER SAID WINS, including saying nothing: clearing the box falls
     # back to the description the record derives from what it knows, which is
@@ -870,8 +1050,11 @@ def write_instance(fileops, path: str, values: dict, file_kinds: dict | None = N
         raw = submitted_value(field, values)
         said = {part["key"]: str(values.get(part["name"], part["value"]))
                 for part in field.get("parts") or []}
+        # By each part's own NAME: a field with several videos has one
+        # description per video, all with the same key.
         parts_changed = any(
-            said[part["key"]].strip() != str(part["value"]).strip()
+            str(values.get(part["name"], part["value"])).strip()
+            != str(part["value"]).strip()
             for part in field.get("parts") or []
         )
         # A LABEL is compared exactly. Stripping both sides made removing a
@@ -925,6 +1108,21 @@ def write_instance(fileops, path: str, values: dict, file_kinds: dict | None = N
                                       originals[i] if i < len(originals) else None)
                 if note:
                     warnings.append(f"{field['curie']}: {note}")
+            continue
+
+        if field.get("composite") == COMPOSITE_IMAGE:
+            _rebuild_images(new, old, subject, pred, field, values, image_base,
+                            as_nodes=group_of(old, subject) == WORKS)
+            continue
+
+        if field.get("composite") and field.get("many"):
+            label_now = str(values.get(str(RDFS.label),
+                                       old.value(subject, RDFS.label) or ""))
+            types = [str(o).rsplit("/", 1)[-1].rsplit("#", 1)[-1]
+                     for o in old.objects(subject, RDF.type)]
+            _rebuild_videos(new, old, subject, pred, field, values, image_base,
+                            derived.get(str(pred)) or {}, work_label=label_now,
+                            type_local=types[0] if types else "")
             continue
 
         if field.get("composite"):

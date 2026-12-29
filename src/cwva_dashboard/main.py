@@ -1919,15 +1919,20 @@ def create_app(
         # that cannot answer — no ffmpeg, unreadable file, a container carrying
         # no duration — leaves the property off entirely. Omitting a fact is
         # correct; guessing one is not.
-        if args.get("video") and not args.get("video_duration"):
-            props = (schema or {}).get("inputSchema", {}).get("properties", {}) or {}
+        #
+        # One probe PER FILE, passed in order as `video_durations`: a work may
+        # carry several videos (1.1.0), and each node states its own file's
+        # length. An unreadable one is "", which the writer leaves off.
+        props = (schema or {}).get("inputSchema", {}).get("properties", {}) or {}
+        videos = _names(args.get("video"))
+        if videos and "video_durations" in props:
             subtree = (props.get("video") or {}).get("x-file-ref") or layout.dir("image")
-            probed = await run_in_threadpool(
-                probe_duration,
-                sandbox_root / subtree.strip("/") / str(args["video"]),
-            )
-            if probed:
-                args["video_duration"] = probed
+            durations = []
+            for one in videos:
+                durations.append(await run_in_threadpool(
+                    probe_duration, sandbox_root / subtree.strip("/") / one) or "")
+            if any(durations):
+                args["video_durations"] = durations
 
         resp = await run_in_threadpool(
             request.app.state.dash.dispatch, spec["tool"], args
@@ -3015,7 +3020,11 @@ def create_app(
                     (file_kind in edit_tools.DOCUMENT_KINDS
                      or (file_kind == "image"
                          and record_group == edit_tools.WORKS))
-                    and not f.get("items")        # a multi-slot field is not one
+                    # A multi-slot field is not one-for-one, EXCEPT a field that
+                    # takes several files and holds one: its first slot is the
+                    # work's image, its other slot is empty, and one name came
+                    # back. Adding a second image is two names, not this.
+                    and (not f.get("items") or f.get("many"))
                     and len(names) == 1
                     and existing
                     and "," not in existing
@@ -3180,7 +3189,11 @@ def create_app(
                 sandbox_root / (f.get("subtree") or layout.dir("image")).strip("/") / name,
             )
             if probed:
-                derived[f["predicate"]] = {"duration": probed}
+                # `duration` for a field holding one video; `durations`, by
+                # file, for a field that takes several (1.1.0).
+                got_d = derived.setdefault(f["predicate"], {})
+                got_d["duration"] = probed
+                got_d.setdefault("durations", {})[name] = probed
 
         got = await run_in_threadpool(
             request.app.state.dash.dispatch,

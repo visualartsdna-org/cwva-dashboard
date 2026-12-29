@@ -806,8 +806,11 @@ def test_each_file_gets_its_own_slot(two):
     f = {x["curie"]: x for x in
          read_instance(two, "ttl/data/m1.ttl", IMAGE_KIND)["fields"]}["schema:image"]
 
-    assert [i["value"] for i in f["items"]] == ["a.jpg", "b.jpg"]
-    assert len({i["name"] for i in f["items"]}) == 2
+    files = [i for i in f["items"] if not i.get("add")]
+    assert [i["value"] for i in files] == ["a.jpg", "b.jpg"]
+    assert len({i["name"] for i in f["items"]}) == 3
+    # schema:image takes several files (1.1.0): one empty slot more, to add one
+    assert [i["value"] for i in f["items"] if i.get("add")] == [""]
 
 
 def test_replacing_ONE_file_leaves_the_other_alone(two):
@@ -823,10 +826,14 @@ def test_replacing_ONE_file_leaves_the_other_alone(two):
                    image_base="http://visualartsdna.org/images/")
 
     g = Graph().parse(data=two.read_text("ttl/data/m1.ttl"), format="turtle")
-    assert sorted(str(o).rsplit("/", 1)[-1]
-                  for o in g.objects(URIRef("http://visualartsdna.org/work/m1"),
-                                     URIRef("https://schema.org/image"))) == [
-        "a.jpg", "c.jpg"]
+    # c.jpg is a NEW file, so it arrives as an ImageObject (1.1.0); a.jpg
+    # was a plain IRI and stays one, since existing works are not converted.
+    imgs = list(g.objects(URIRef("http://visualartsdna.org/work/m1"),
+                          URIRef("https://schema.org/image")))
+    urls = [g.value(o, URIRef("https://schema.org/contentUrl"))
+            if isinstance(o, BNode) else o for o in imgs]
+    assert sorted(str(u).rsplit("/", 1)[-1] for u in urls) == ["a.jpg", "c.jpg"]
+    assert URIRef("http://visualartsdna.org/images/a.jpg") in imgs
 
 
 def test_a_single_file_field_keeps_the_PREDICATE_as_its_name(two):
@@ -836,7 +843,10 @@ def test_a_single_file_field_keeps_the_PREDICATE_as_its_name(two):
     f = {x["curie"]: x for x in
          read_instance(two, "ttl/data/one.ttl", IMAGE_KIND)["fields"]}["schema:image"]
 
-    assert f["items"] == []
+    # The first slot keeps the predicate; the second adds an image (1.1.0).
+    assert f["items"][0] == {"name": "https://schema.org/image",
+                             "value": "a.jpg"}
+    assert [i.get("add") for i in f["items"]] == [None, True]
     assert f["value"] == "a.jpg"
 
 

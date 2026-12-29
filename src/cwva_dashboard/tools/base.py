@@ -221,6 +221,13 @@ def validate_args(schema: dict, args: dict) -> dict:
             value = args[key]
             if spec.get("format") == "label" and isinstance(value, str):
                 value = value.strip()
+            # ONE OR SEVERAL. A field that became multi-valued (the image and
+            # video fields, 1.1.0) still accepts the single name its callers
+            # and every recorded session have always sent, as a list of one.
+            # Normalized here, once, so no handler sees two shapes.
+            if (spec.get("type") == "array" and spec.get("x-one-or-many")
+                    and isinstance(value, str)):
+                value = [value] if value.strip() else []
             _check_scalar(key, value, spec)
             # A closed set on an array field lives on `items`; enforce each
             # element, or the array's enum would be a silent hole while the

@@ -411,7 +411,10 @@ def test_the_composite_asks_for_a_FILE_and_two_extras_and_nothing_else():
 
     video_fields = {k for k in made["properties"] if k.startswith("video")}
     assert video_fields == {"video", "video_description", "video_duration",
-                            "video_upload_date"}
+                            "video_upload_date", "video_durations"}
+    # `video_durations` is read from the files by the trusted layer, never
+    # asked for: hidden, so no form shows it.
+    assert made["properties"]["video_durations"].get("x-hidden") is True
     for absent in ("video_title", "video_name", "video_thumbnail"):
         assert absent not in made["properties"]
 

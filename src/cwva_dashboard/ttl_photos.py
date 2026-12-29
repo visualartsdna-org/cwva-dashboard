@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from PIL import Image, ImageOps
-from rdflib import Graph, URIRef
+from rdflib import BNode, Graph, URIRef
 
 from .inbox import InboxError, normalize_filename
 from .sandbox.pointers import Pointer, pointer_path_of
@@ -42,6 +42,7 @@ from .sandbox.pointers import Pointer, pointer_path_of
 __all__ = ["Photo", "match"]
 
 _IMAGE = URIRef("https://schema.org/image")
+_CONTENT_URL = URIRef("https://schema.org/contentUrl")
 #: Accepted by the drop folder but not readable by Pillow alone, so "is this a
 #: picture" cannot be asked of them.
 _UNREADABLE = (".hdr", ".heic")
@@ -64,8 +65,15 @@ class Photo:
 
 
 def _citations(g: Graph, base: str) -> set:
-    return {(str(s), str(o)[len(base):]) for s, o in g.subject_objects(_IMAGE)
-            if str(o).startswith(base)}
+    """(subject, file name) for every image a file cites under ``base``, as a
+    plain IRI or as an ImageObject's contentUrl (1.1.0)."""
+    out = set()
+    for s, o in g.subject_objects(_IMAGE):
+        if isinstance(o, BNode):
+            o = g.value(o, _CONTENT_URL)
+        if o is not None and str(o).startswith(base):
+            out.add((str(s), str(o)[len(base):]))
+    return out
 
 
 def _parse(data: bytes) -> Graph | None:

@@ -627,3 +627,30 @@ def test_the_format_property_is_gone_from_form_and_record(client):
     guid, r = _submit(c, html)
     assert r.status_code == 200, r.text
     assert "vad:fileFormat" not in (qa.root / "content/ttl/data" / f"{guid}.ttl").read_text()
+
+
+# -- several images and videos (1.1.0, Rick 2026-12-28) ------------------------
+
+
+def test_several_images_and_videos_in_one_submit(client, drop_folder):
+    """Every file chosen is copied in, and each video becomes its own node."""
+    from rdflib import Graph, URIRef
+    (drop_folder / "second.jpg").write_bytes(b"\xff\xd8jpeg2")
+    (drop_folder / "Turntable.mp4").write_bytes(b"\x00\x00\x00 ftypisom fake2")
+    c, qa = client
+    html = c.get("/rdf/digital").text
+    assert re.search(r'<select[^>]*name="video"[^>]*multiple|<select[^>]*multiple[^>]*name="video"', html)
+    guid, r = _submit(c, html, image=["sculpt.jpg", "second.jpg"],
+                      video=["LastSupperOrbit.mp4", "Turntable.mp4"])
+    assert r.status_code == 200, r.text
+    g = Graph().parse(qa.root / "content/ttl/data" / f"{guid}.ttl")
+    subj = URIRef(f"{TEST_DOMAIN}/work/{guid}")
+    schema = "https://schema.org/"
+    images = list(g.objects(subj, URIRef(schema + "image")))
+    videos = list(g.objects(subj, URIRef(schema + "video")))
+    assert len(images) == 2 and len(videos) == 2
+    names = {str(g.value(o, URIRef(schema + "contentUrl"))).rsplit("/", 1)[-1]
+             for o in images + videos}
+    assert len(names) == 4, names
+    for name in names:   # every file is in the sandbox, not just cited
+        assert list(qa.root.rglob(name)), name

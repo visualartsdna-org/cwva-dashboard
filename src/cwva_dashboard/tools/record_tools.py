@@ -33,7 +33,7 @@ from rdflib import BNode, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import RDF, RDFS, SKOS, XSD
 
 from ..promotion.layout import Layout, MIRROR_LAYOUT
-from .base import Tool, ToolError
+from .base import Tool, ToolError, _is_duration
 
 # Records land at their SOT-layout address in the QA content mirror (§3.6),
 # not an ad-hoc scratch path — so entry, the workflow-state queries, and
@@ -344,7 +344,9 @@ def _new_work(
     # qrcode is derived, not supplied (D1); workOnSite is NOT written here —
     # updateWorkOnSite (#9) is the single writer of vad:workOnSite (Q2).
     g.add((subj, VAD.qrcode, URIRef(qrcode_url(guid, img_base))))
-    g.add((subj, SCHEMA.image, URIRef(img_base + image)))  # required (Q3)
+    if not file_names(image):
+        raise ToolError("missing_required", "image is required: at least one image file.")
+    add_images(g, subj, img_base, image)  # required (Q3); one node per file
 
     unit_code, unit_name = _UNITS[units]
     for pred, value in ((SCHEMA.height, height), (SCHEMA.width, width)):
@@ -430,6 +432,7 @@ def _new_digital(
     video_description=None,
     video_duration=None,
     video_upload_date=None,
+    video_durations=None,
     dest_dir=_DATA_DIR,
 ):
     """Faithful port of support/ParseDigitalRDF.printTtl. Digital works add an
@@ -484,16 +487,19 @@ def _new_digital(
     g.add((subj, SCHEMA.dateCreated, Literal(completed_date, datatype=XSD.date)))
     g.add((subj, VAD.hasArtistProfile, _expand(has_artist_profile, prefixes)))
     g.add((subj, VAD.qrcode, URIRef(qrcode_url(guid, img_base))))
-    g.add((subj, SCHEMA.image, URIRef(img_base + image)))  # required (Q3)
+    if not file_names(image):
+        raise ToolError("missing_required", "image is required: at least one image file.")
+    add_images(g, subj, img_base, image)  # required (Q3); one node per file
     if image3d:
         g.add((subj, VAD.image3d, URIRef(img_base + image3d)))
     if background:
         g.add((subj, VAD.background, _expand(background, prefixes)))
-    if video:
-        _add_video(
+    if file_names(video):
+        add_videos(
             g, subj, img_base, video,
             description=video_description,
             duration=video_duration,
+            durations=video_durations,
             upload_date=video_upload_date,
             work_label=label, type_local=type,
         )
@@ -630,6 +636,87 @@ def _num(desc):
 
 def _s_array(desc, **extra):
     return {"type": "array", "description": desc, "items": {"type": "string"}, **extra}
+
+
+#: The durations the trusted layer read from the chosen videos, one per file
+#: in order. Supplied by the route, never typed, so never on a form.
+VIDEO_DURATIONS_SPEC = {
+    "type": "array", "x-hidden": True,
+    # No `format` on the items: a file the probe could not read is "", which
+    # keeps the positions aligned. `add_videos` writes only a real duration.
+    "items": {"type": "string"},
+    "description": ("Durations read from the video files, one per file, in "
+                    "order; \"\" where a file could not be read."),
+}
+
+
+def file_names(value) -> list[str]:
+    """The file names a file field holds, whichever way it was given.
+
+    `schema:image` and `schema:video` take SEVERAL files (Rick, 2026-12-28:
+    "Build multiple images and videos as 1.1.0"). The schema says array; a
+    handler called directly with one name, as the older callers do, still
+    means that one file."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    return [str(v) for v in value if str(v).strip()]
+
+
+def add_images(g, subj, img_base, files, *, upload_date=None) -> None:
+    """One `schema:image` node per file: a `schema:ImageObject` (Rick,
+    2026-12-28), shaped like a video's so the two are handled one way.
+
+    The date is what the work's images are ordered by on its page, newest
+    first, so it lives on the image. The label and name are derived from the
+    file name exactly as a video's are. No thumbnail URL: cwva-py makes a small
+    copy on demand, and stating an address for it would be an address made
+    from text (law 13). WORKS ONLY: an entity's images stay plain IRIs, and
+    existing works keep theirs (Rick: "not an appropriate time to convert
+    existing works")."""
+    from datetime import date
+
+    for name in file_names(files):
+        bn = BNode()
+        g.add((subj, SCHEMA.image, bn))
+        g.add((bn, RDF.type, SCHEMA.ImageObject))
+        title = video_title(name)
+        g.add((bn, RDFS.label, Literal(title)))
+        g.add((bn, SCHEMA.name, Literal(title)))
+        g.add((bn, SCHEMA.contentUrl, URIRef(img_base + name)))
+        g.add((bn, SCHEMA.uploadDate,
+               Literal(upload_date or date.today().isoformat(), datatype=XSD.date)))
+
+
+def add_videos(g, subj, img_base, files, *, description=None, duration=None,
+               durations=None, upload_date=None, work_label="", type_local=""):
+    """One `schema:video` node per file.
+
+    A typed description or duration describes ONE video, so it is refused when
+    several are given: written onto every node it would be a statement about
+    each that the user made about none of them. Each video is then described
+    in Edit Record, where it has a box of its own. Durations read from the
+    files arrive one per file, in order. The upload date is the day the videos
+    entered the record, true of all of them."""
+    files = file_names(files)
+    if len(files) > 1 and (str(description or "").strip() or str(duration or "").strip()):
+        raise ToolError(
+            "several_videos",
+            "A typed video description or duration describes one video, and "
+            f"{len(files)} were chosen. Leave both empty: each video's duration "
+            "is read from its file, and each can be described in Edit Record.")
+    probed = [d if isinstance(d, str) and d and _is_duration(d) else ""
+              for d in (durations or [])]
+    for i, name in enumerate(files):
+        _add_video(
+            g, subj, img_base, name,
+            description=description if len(files) == 1 else None,
+            duration=(duration if len(files) == 1 and duration
+                      else (probed[i] if i < len(probed) and probed[i] else None)),
+            upload_date=upload_date,
+            work_label=work_label, type_local=type_local,
+        )
 
 
 # --- affordance closed sets (Groovy extraction §"Closed sets"; affordance step 4)
@@ -1168,9 +1255,10 @@ def build_record_tools(
                 "has_artist_profile": _s(
                     "vad:hasArtistProfile CURIE or IRI, e.g. work:<guid>.", **_profile
                 ),
-                "image": _s(
-                    "Image filename (schema:image = images base + name).",
-                    **{"x-file-ref": images_dir},
+                "image": _s_array(
+                    "Image filenames (schema:image = images base + name); one "
+                    "or more.",
+                    **{"x-file-ref": images_dir, "x-one-or-many": True},
                 ),
                 "guid": _s("Optional work GUID; minted if omitted."),
                 "location": _s("Optional schema:location."),
@@ -1282,9 +1370,9 @@ def build_record_tools(
                 "has_artist_profile": _s(
                     "vad:hasArtistProfile CURIE or IRI.", **_profile
                 ),
-                "image": _s(
-                    "Main image filename (schema:image).",
-                    **{"x-file-ref": images_dir},
+                "image": _s_array(
+                    "Image filenames (schema:image); one or more.",
+                    **{"x-file-ref": images_dir, "x-one-or-many": True},
                 ),
                 "guid": _s("Optional GUID; minted if omitted."),
                 "image3d": _s(
@@ -1313,9 +1401,11 @@ def build_record_tools(
                 # VideoObject. Same images/ subtree again (production keeps the
                 # MP4 beside the stills), its own KIND so the picker offers only
                 # what the browser can play.
-                "video": _s(
-                    "Optional video filename — MP4, WebM or Ogg (schema:video).",
-                    **{"x-file-ref": images_dir, "x-file-kind": "video"},
+                "video": _s_array(
+                    "Optional video filenames — MP4, WebM or Ogg (schema:video); "
+                    "one node per file.",
+                    **{"x-file-ref": images_dir, "x-file-kind": "video",
+                       "x-one-or-many": True},
                 ),
                 "video_description": _s(
                     "Optional schema:description for the video.",
@@ -1333,6 +1423,7 @@ def build_record_tools(
                     "Optional schema:uploadDate; defaults to today.",
                     format="date",
                 ),
+                "video_durations": VIDEO_DURATIONS_SPEC,
                 "dest_dir": _s("Sandbox-relative content dir.", default=data_dir),
             },
             "required": [
