@@ -227,7 +227,7 @@ class Inbox:
 
     # -- ingest --------------------------------------------------------------
     def copy_into(self, name: str, fileops, dest_dir: str, *, kind: str = "image",
-                  dest_name: str | None = None) -> dict:
+                  dest_name: str | None = None, transform=None) -> dict:
         """Copy one inbox file into the sandbox **through FileOps**.
 
         Going through FileOps rather than `shutil` is the point: it enforces the
@@ -245,7 +245,11 @@ class Inbox:
         # from under them, is not this component's business, and leaving the
         # original in place means re-running the entry still works.
         rel = f"{dest_dir.rstrip('/')}/{dest_name or name}"
-        data = src.read_bytes()
+        # `transform(path) -> bytes | None` replaces what is written (a video
+        # reduced on ingest); None keeps the original bytes. The drop folder's
+        # file is only read, never changed.
+        reduced = transform(src) if transform is not None else None
+        data = reduced if reduced is not None else src.read_bytes()
 
         try:
             if fileops.read_bytes(rel) == data:
@@ -254,7 +258,9 @@ class Inbox:
             pass  # absent or unreadable -> write it
 
         res = fileops.write_bytes(rel, data, make_parents=True)
-        return {"path": res.path, "copied": True, "bytes": res.bytes_written}
+        return {"path": res.path, "copied": True, "bytes": res.bytes_written,
+                "reduced": reduced is not None,
+                "original_bytes": src.stat().st_size}
 
 
 def filename_from_label(label: str, source: str, *, ordinal: int = 1) -> str:

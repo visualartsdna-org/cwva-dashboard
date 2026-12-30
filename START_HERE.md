@@ -203,7 +203,7 @@ On Windows, WSL2 is installed with `wsl --install` from an administrator termina
 - **Python 3.11 or later.**
 - **cwva-py**, the VisualArtsDNA server, version 5.2.0 or later, checked out beside the dashboard. It is what shows your collection; the dashboard can run it over your work in progress.
 - **git**, which keeps the sandbox's history (and, if you choose, your collection's).
-- **ffmpeg** (optional): with it, a video's duration is read from the file; without it, you type it in.
+- **ffmpeg** (optional): with it, a video's duration is read from the file and a video is made smaller as it comes in (`video.reduce_on_ingest`); without it, you type the duration in and videos are kept at their original size.
 
 The Python packages the dashboard needs (RDFLib, pySHACL, FastAPI, Pillow and a few others) are installed with it.
 
@@ -422,6 +422,8 @@ You rarely need to change these, and doing so in your own file (rather than in t
 - **`inbox.extensions`**: the kinds of file the drop folder offers, by group.
 - **`entry_forms`**: for the generic forms, which branch of the ontology a work's type is chosen from. Adding a kind of work is an ontology change, not a configuration one.
 - **`quotas`**: limits on the confined worker's file use, against a runaway process.
+- **`quotas.max_file_bytes`**: the most any one file may be, 50 MB unless you set it higher. cwva-py serves to phones, so keep videos small rather than raising it if you can.
+- **`video.reduce_on_ingest`**: what happens to a video as it comes in from the drop folder: `"small"` (the default) re-encodes it at H.264 CRF 28, some softening in fine detail and typically a fifth of the size; `"high"` uses CRF 23, which looks the same and is about half the size; `"none"` keeps it as it is. The size limit applies afterwards. Needs ffmpeg; without it the video is kept as it is. Your drop folder's file is never changed.
 - **`dts`**: limits for concept derivation and tagging, so a run produces something a person can review.
 - **`date_format`**: how dates are shown. They are always stored as ISO dates.
 
@@ -579,7 +581,7 @@ The page says why. "Port already in use": another cwva-py, or another dashboard'
 
 ### A file is "larger than the sandbox accepts"
 
-The sandbox refuses any one file over `quotas.max_file_bytes`, 50 MB unless your configuration says otherwise. Nothing from that submit is kept. Make the file smaller (a video re-encoded at a lower bitrate is usually far smaller), or raise the limit in your configuration and restart the dashboard.
+The sandbox refuses any one file over `quotas.max_file_bytes`, 50 MB unless your configuration says otherwise. Nothing from that submit is kept. For a video, check that ffmpeg is installed and `video.reduce_on_ingest` is `"small"` or `"high"`: the video is then made smaller on the way in, and the limit applies to the smaller copy. Otherwise make the file smaller yourself, or raise the limit in your configuration and restart the dashboard.
 
 ### A video's duration has to be typed
 

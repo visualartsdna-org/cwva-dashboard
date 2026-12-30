@@ -57,6 +57,8 @@ You rarely need to change these, and doing so in your own file (rather than in t
 - **`inbox.extensions`**: the kinds of file the drop folder offers, by group.
 - **`entry_forms`**: for the generic forms, which branch of the ontology a work's type is chosen from. Adding a kind of work is an ontology change, not a configuration one.
 - **`quotas`**: limits on the confined worker's file use, against a runaway process.
+- **`quotas.max_file_bytes`**: the most any one file may be, 50 MB unless you set it higher. cwva-py serves to phones, so keep videos small rather than raising it if you can.
+- **`video.reduce_on_ingest`**: what happens to a video as it comes in from the drop folder: `"small"` (the default) re-encodes it at H.264 CRF 28, some softening in fine detail and typically a fifth of the size; `"high"` uses CRF 23, which looks the same and is about half the size; `"none"` keeps it as it is. The size limit applies afterwards. Needs ffmpeg; without it the video is kept as it is. Your drop folder's file is never changed.
 - **`dts`**: limits for concept derivation and tagging, so a run produces something a person can review.
 - **`date_format`**: how dates are shown. They are always stored as ISO dates.
 

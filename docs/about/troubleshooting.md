@@ -56,7 +56,7 @@ The page says why. "Port already in use": another cwva-py, or another dashboard'
 
 ## A file is "larger than the sandbox accepts"
 
-The sandbox refuses any one file over `quotas.max_file_bytes`, 50 MB unless your configuration says otherwise. Nothing from that submit is kept. Make the file smaller (a video re-encoded at a lower bitrate is usually far smaller), or raise the limit in your configuration and restart the dashboard.
+The sandbox refuses any one file over `quotas.max_file_bytes`, 50 MB unless your configuration says otherwise. Nothing from that submit is kept. For a video, check that ffmpeg is installed and `video.reduce_on_ingest` is `"small"` or `"high"`: the video is then made smaller on the way in, and the limit applies to the smaller copy. Otherwise make the file smaller yourself, or raise the limit in your configuration and restart the dashboard.
 
 ## A video's duration has to be typed
 

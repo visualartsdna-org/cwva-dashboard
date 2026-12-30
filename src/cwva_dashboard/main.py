@@ -36,7 +36,7 @@ from .dir_memo import DirMemo
 from .identity import check_domain
 from .inbox import InboxError
 from .sandbox.quotas import QuotaExceeded
-from .media import probe_duration
+from .media import VIDEO_REDUCTIONS, probe_duration, reduce_video
 from .promotion.driver import PromotionDriverError
 from .sandbox.worker import WorkerClient
 from .tools.fileops_tools import build_default_registry
@@ -311,7 +311,9 @@ def _too_large_message(name: str, exc: QuotaExceeded, *, kept: bool = True) -> s
                  f"{exc.ceiling / 1_000_000:.1f} MB)")
     return (f"{name} is larger than the sandbox accepts{sizes}. Nothing from "
             "this submit was kept. Make the file smaller, or raise "
-            "quotas.max_file_bytes in the configuration, then submit again."
+            "quotas.max_file_bytes in the configuration, then submit again. "
+            "A video is made smaller on the way in when "
+            "video.reduce_on_ingest is high or small, which needs ffmpeg."
             + (" Everything you have typed is kept." if kept else ""))
 
 
@@ -325,6 +327,7 @@ def create_app(
     promotion_driver=None,
     inbox=None,
     ttl_load=None,
+    video_reduction=None,
     allowed_hosts=None,
     sites=None,
     site_fetcher=None,
@@ -416,6 +419,21 @@ def create_app(
     layout = cfgmod.active_layout(cfg) if cfg else Layout.default()
     # The user's drop folder — the single ingress (see inbox.py).
     inbox_val = inbox if inbox is not None else (cfgmod.inbox(cfg) if cfg else None)
+    # Read at startup so a misspelt setting refuses here, not on an entry.
+    # No config (tests) means none: a fixture should not run ffmpeg.
+    video_reduction_val = (video_reduction if video_reduction is not None
+                           else (cfgmod.video_reduction(cfg) if cfg else "none"))
+
+    def _reducer(kind):
+        """The ingest transform for a file of this kind: a video is reduced at
+        the configured setting; anything else, or "none", is copied as is."""
+        if kind != "video" or video_reduction_val == "none":
+            return None
+        return partial(reduce_video, setting=video_reduction_val)
+
+    def _reduced_row(name, res):
+        return (name, res.get("original_bytes", 0), res.get("bytes", 0),
+                VIDEO_REDUCTIONS[video_reduction_val][1])
     ttl_load_val = ttl_load if ttl_load is not None else (cfgmod.ttl_load(cfg) if cfg else None)
 
     _sb = Path(sandbox_root)
@@ -1859,6 +1877,7 @@ def create_app(
         # reach SOT referencing a mesh that never converged — the hand-placed
         # binary defect, arriving by a new route.
         ingested_paths: list[str] = []
+        reduced: list[tuple] = []
 
         async def _trash_ingested(paths):
             fo = _trusted_fileops(sandbox_root, cfg)
@@ -1888,6 +1907,7 @@ def create_app(
                                 subtree or layout.dir("image"),
                                 kind=kind,
                                 dest_name=value,
+                                transform=_reducer(kind),
                             )
                         )
                     except InboxError:
@@ -1908,6 +1928,8 @@ def create_app(
                     if res.get("copied"):
                         ingested_paths.append(res["path"])
                         _rec_ingest(request, res["path"])
+                        if res.get("reduced"):
+                            reduced.append(_reduced_row(value, res))
 
         # Brand the images that just arrived, if asked (inventory #7, Brand
         # Image). AFTER the ingest and never inside it: the ingest is a verbatim,
@@ -2199,7 +2221,7 @@ def create_app(
             render_review_page(
                 preview=preview, created=created, sources=sources, warning=warning,
                 renamed=renamed, annotated=annotated, tags=tags_report,
-                branded=branded, back=back, disposition=disposition,
+                branded=branded, reduced=reduced, back=back, disposition=disposition,
             )
         )
 
@@ -3158,6 +3180,7 @@ def create_app(
         # stored name -> the drop-folder name to read it from
         _submitted_for = {stored: sub for sub, stored in replacements.items()}
         ingested: list[str] = []
+        reduced: list[tuple] = []
         not_replaced: list[str] = []
         if inbox_val is not None:
             for f, name in changed_files:
@@ -3173,6 +3196,7 @@ def create_app(
                                 f.get("subtree") or layout.dir("image"),
                                 kind=f.get("file_kind", "image"),
                                 dest_name=name,
+                                transform=_reducer(f.get("file_kind", "image")),
                             )
                         )
                     except QuotaExceeded as exc:
@@ -3198,6 +3222,8 @@ def create_app(
                     if res.get("copied"):
                         ingested.append(res["path"])
                         _rec_ingest(request, res["path"])
+                        if res.get("reduced"):
+                            reduced.append(_reduced_row(name, res))
 
         # Brand what just arrived (inventory #7). Only images, only files this
         # save actually copied in, and only when asked — the same three limits
@@ -3324,7 +3350,7 @@ def create_app(
             render_review_page(
                 preview=preview,
                 created=[result.get("path")] if result.get("path") else [],
-                warning=warning.strip(), branded=branded, annotated=annotated,
+                warning=warning.strip(), branded=branded, reduced=reduced, annotated=annotated,
                 back={"href": f"/edit/open?path={path}&kind={group}",
                       "label": "Back to the record"},
             )

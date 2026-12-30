@@ -428,6 +428,20 @@ def date_format(cfg: dict) -> str:
     return _DATE_PATTERNS.get(raw.upper(), raw)
 
 
+def video_reduction(cfg: dict) -> str:
+    """`video.reduce_on_ingest`: none | high | small, default small (Rick,
+    2026-12-30). An unknown value refuses at startup rather than silently
+    meaning one of the others."""
+    from .media import VIDEO_REDUCTIONS
+
+    raw = str(((cfg or {}).get("video") or {}).get("reduce_on_ingest", "small")).strip().lower()
+    if raw not in VIDEO_REDUCTIONS:
+        raise ValueError(
+            f"video.reduce_on_ingest is {raw!r}; it must be one of "
+            + ", ".join(VIDEO_REDUCTIONS))
+    return raw
+
+
 def quotas(cfg: dict) -> Quotas:
     q = cfg.get("quotas") or {}
     return Quotas(

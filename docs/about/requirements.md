@@ -11,7 +11,7 @@ On Windows, WSL2 is installed with `wsl --install` from an administrator termina
 - **Python 3.11 or later.**
 - **cwva-py**, the VisualArtsDNA server, version 5.2.0 or later, checked out beside the dashboard. It is what shows your collection; the dashboard can run it over your work in progress.
 - **git**, which keeps the sandbox's history (and, if you choose, your collection's).
-- **ffmpeg** (optional): with it, a video's duration is read from the file; without it, you type it in.
+- **ffmpeg** (optional): with it, a video's duration is read from the file and a video is made smaller as it comes in (`video.reduce_on_ingest`); without it, you type the duration in and videos are kept at their original size.
 
 The Python packages the dashboard needs (RDFLib, pySHACL, FastAPI, Pillow and a few others) are installed with it.
 

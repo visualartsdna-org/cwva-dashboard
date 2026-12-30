@@ -2,6 +2,23 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.2.0 (2026-12-30)
+
+If you have ffmpeg, videos you enter from now on are made smaller as they come in. To keep them as they are, set `video.reduce_on_ingest` to `"none"`.
+
+**Added**
+
+- **A video is made smaller as it comes in from the drop folder.** A new setting, `video.reduce_on_ingest`, says how:
+  - `"small"`, the default: H.264 CRF 28, with some softening in fine detail. A one-minute 54 MB clip became 11.8 MB.
+  - `"high"`: CRF 23, which looks the same, at about half the size.
+  - `"none"`: the video goes in unchanged.
+
+  The review says which videos were reduced and their size before and after. The file in your drop folder is never changed. This needs ffmpeg; without it, videos go in as they are. A video that would come out no smaller is kept as it was.
+
+**Changed**
+
+- **The 50 MB limit on a single file applies after a video's reduction.** It stays 50 MB, because cwva-py serves to phones, and `quotas.max_file_bytes` raises it if you need more.
+
 ## 1.1.1 (2026-12-30)
 
 **Fixed**

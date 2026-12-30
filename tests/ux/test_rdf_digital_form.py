@@ -74,7 +74,7 @@ def drop_folder(tmp_path):
 
 
 @pytest.fixture
-def client(tmp_path, drop_folder):
+def client(tmp_path, drop_folder, request):
     qa_root = tmp_path / "qa"
     qa_root.mkdir()
     qa = QAGit.init(qa_root)
@@ -94,6 +94,7 @@ def client(tmp_path, drop_folder):
         domain=TEST_DOMAIN,
         sandbox_root=qa_root, enforce_landlock=False,
         audit_path=tmp_path / "audit.jsonl",
+        video_reduction=getattr(request, "param", None),
         # Kinds as configured in production: stills and 3D objects are
         # different kinds sharing one folder, not one kind with more extensions.
         inbox=Inbox(
@@ -687,3 +688,74 @@ def test_the_configured_size_limit_reaches_the_ingest(tmp_path):
     ops = _trusted_fileops(tmp_path / "sb", {"quotas": {"max_file_bytes": 123_000_000}})
     ops.write_bytes("images/big.mp4", b"x" * 60_000_000, make_parents=True)
     assert (tmp_path / "sb/images/big.mp4").stat().st_size == 60_000_000
+
+
+
+# -- video reduction on ingest (Rick, 2026-12-30) -----------------------------
+
+_FFMPEG = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+
+
+def _big_clip(path):
+    """A noisy clip at a high bitrate: re-encoding it at CRF 28 is far smaller."""
+    import subprocess
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+         "-i", "nullsrc=s=320x240:d=3:r=15,geq=random(1)*255:128:128",
+         "-c:v", "libx264", "-b:v", "8M", "-pix_fmt", "yuv420p", str(path)],
+        check=True, capture_output=True)
+
+
+@_FFMPEG
+@pytest.mark.parametrize("client", ["small"], indirect=True)
+def test_a_video_is_reduced_on_ingest_and_the_review_says_so(client, drop_folder):
+    _big_clip(drop_folder / "Noisy.mp4")
+    before = (drop_folder / "Noisy.mp4").stat().st_size
+    c, qa = client
+    guid, r = _submit(c, c.get("/rdf/digital").text, video="Noisy.mp4")
+    assert r.status_code == 200, r.text[-800:]
+    stored = next(qa.root.rglob("Noisy.mp4"))
+    assert 0 < stored.stat().st_size < before
+    assert (drop_folder / "Noisy.mp4").stat().st_size == before   # untouched
+    assert "reduced, smaller" in r.text and "The drop folder keeps the original" in r.text
+    ttl = (qa.root / "content/ttl/data" / f"{guid}.ttl").read_text()
+    assert "schema:duration" in ttl or not shutil.which("ffprobe")
+
+
+@_FFMPEG
+def test_with_no_setting_the_video_goes_in_unchanged(client, drop_folder):
+    _big_clip(drop_folder / "Noisy.mp4")
+    c, qa = client
+    _guid, r = _submit(c, c.get("/rdf/digital").text, video="Noisy.mp4")
+    assert r.status_code == 200
+    assert next(qa.root.rglob("Noisy.mp4")).read_bytes() == \
+        (drop_folder / "Noisy.mp4").read_bytes()
+
+
+@_FFMPEG
+def test_reduce_video_keeps_the_original_when_it_would_not_be_smaller(tmp_path):
+    import subprocess
+    from cwva_dashboard.media import reduce_video
+    tiny = tmp_path / "tiny.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    "color=c=black:s=32x32:d=1:r=5", "-c:v", "libx264", "-crf", "51",
+                    str(tiny)], check=True, capture_output=True)
+    assert reduce_video(tiny, "small") is None
+    assert reduce_video(tiny, "none") is None
+    assert reduce_video(tmp_path / "missing.mp4", "small") is None   # never raises
+
+
+def test_the_setting_defaults_to_small_and_refuses_a_misspelling():
+    from cwva_dashboard import config as cfgmod
+    assert cfgmod.video_reduction({}) == "small"
+    assert cfgmod.video_reduction({"video": {"reduce_on_ingest": "High"}}) == "high"
+    with pytest.raises(ValueError):
+        cfgmod.video_reduction({"video": {"reduce_on_ingest": "smaller"}})
+
+
+def test_the_shipped_config_says_small():
+    from cwva_dashboard import config as cfgmod, rson
+    from pathlib import Path
+    base = rson.loads((Path(__file__).parents[2] / "config/base.rson").read_text())
+    assert cfgmod.video_reduction(base) == "small"
+    assert base["quotas"]["max_file_bytes"] == 52428800

@@ -193,6 +193,18 @@
         }
     },
 
+    # A video arriving from the drop folder is re-encoded on the way in (Rick,
+    # 2026-12-30): "none" keeps it as it is; "high" is H.264 CRF 23, which
+    # looks the same; "small" is CRF 28, some softening in fine detail, about a
+    # fifth of a typical camera file. Needs ffmpeg; without it the original is
+    # kept. The drop folder's file is never changed.
+    "video": {
+        "reduce_on_ingest": "small"
+    },
+
+    # max_file_bytes is the most any ONE file may be, after a video's
+    # reduction: 50 MB, because cwva-py serves to phones. Raise it here if you
+    # need larger files.
     "quotas": {
         "max_file_bytes": 52428800,
         "max_file_count": 100000,

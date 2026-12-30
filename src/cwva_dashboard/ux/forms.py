@@ -1098,6 +1098,7 @@ def render_review_page(
     renamed: list | None = None,
     annotated: list | None = None,
     branded: list | None = None,
+    reduced: list | None = None,
     disposition: Mapping[str, Any] | None = None,
     tags: Mapping[str, Any] | None = None,
     annotation: Mapping[str, Any] | None = None,
@@ -1173,6 +1174,15 @@ def render_review_page(
     # image that arrived WITHOUT one is reported just as plainly. Rick changed an
     # image, missed the control, and reached this page with no way to tell
     # (2026-09-14). Silence about an unbranded arrival is the failure mode.
+    # A video re-encoded on the way in (video.reduce_on_ingest, 2026-12-30):
+    # said by name and size, because the published file is not the one in the
+    # drop folder.
+    for name, before, after, how in (reduced or []):
+        did.append(
+            f'<li>video <span class="mono">{_esc(name)}</span> {_esc(how)}: '
+            f"{before / 1_000_000:.1f} MB &rarr; {after / 1_000_000:.1f} MB. "
+            '<span class="note">The drop folder keeps the original.</span></li>'
+        )
     for name, signature in (branded or []):
         if signature:
             did.append(
