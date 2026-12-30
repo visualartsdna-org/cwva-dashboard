@@ -654,3 +654,36 @@ def test_several_images_and_videos_in_one_submit(client, drop_folder):
     assert len(names) == 4, names
     for name in names:   # every file is in the sandbox, not just cited
         assert list(qa.root.rglob(name)), name
+
+
+def test_a_file_over_the_size_limit_is_refused_in_a_sentence_and_leaves_nothing(
+        client, drop_folder, monkeypatch):
+    """2026-12-30: a 54 MB video over the 50 MiB quota was a 500, and the image
+    and mesh copied before it stayed staged."""
+    from cwva_dashboard.sandbox import quotas as q
+    c, qa = client
+    real = q.Quotas.check_write_size
+
+    def strict(self, nbytes):
+        if nbytes > 10:   # the fake video (17 bytes); the jpeg is 6
+            raise q.QuotaExceeded("max_file_bytes", nbytes, 10)
+        return real(self, nbytes)
+    monkeypatch.setattr(q.Quotas, "check_write_size", strict)
+    html = c.get("/rdf/digital").text
+    guid, r = _submit(c, html, video="LastSupperOrbit.mp4")
+    import re as _re; assert r.status_code == 413, _re.findall(r"class=\"(?:error|status)[^>]*>(.*?)<", r.text, _re.S)[:3] or r.text[-1500:]
+    assert "LastSupperOrbit.mp4 is larger than the sandbox accepts" in r.text
+    assert not (qa.root / "content/ttl/data" / f"{guid}.ttl").exists()
+    staged = [p for p in qa.root.rglob("*") if p.is_file() and ".git" not in p.parts
+              and ".qa" not in p.parts and p.name.startswith(("sculpt", "LastSupper"))]
+    assert staged == [], staged
+
+
+def test_the_configured_size_limit_reaches_the_ingest(tmp_path):
+    """`quotas.max_file_bytes` in the config was read by nothing, so raising it
+    for a large video changed nothing (2026-12-30)."""
+    from cwva_dashboard.main import _trusted_fileops
+    (tmp_path / "sb").mkdir()
+    ops = _trusted_fileops(tmp_path / "sb", {"quotas": {"max_file_bytes": 123_000_000}})
+    ops.write_bytes("images/big.mp4", b"x" * 60_000_000, make_parents=True)
+    assert (tmp_path / "sb/images/big.mp4").stat().st_size == 60_000_000

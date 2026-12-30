@@ -577,6 +577,10 @@ Only an installation that runs two dashboards labels them, through `environment`
 
 The page says why. "Port already in use": another cwva-py, or another dashboard's view, is on that port; each needs its own `viewer.port`. "No cwva-py": `viewer.cwva_py` does not point at a cwva-py checkout. "Needs Landlock": the view runs only where it can be confined, which means Linux or WSL2. Its log, at the bottom of the page, shows anything cwva-py itself reported.
 
+### A file is "larger than the sandbox accepts"
+
+The sandbox refuses any one file over `quotas.max_file_bytes`, 50 MB unless your configuration says otherwise. Nothing from that submit is kept. Make the file smaller (a video re-encoded at a lower bitrate is usually far smaller), or raise the limit in your configuration and restart the dashboard.
+
 ### A video's duration has to be typed
 
 ffmpeg is not installed, so the dashboard cannot read the duration from the file. Install it, or type the duration. A typed duration describes one video, so when a work has several, install ffmpeg: each video's duration is then read from its own file.

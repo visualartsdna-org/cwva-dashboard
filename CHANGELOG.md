@@ -2,6 +2,13 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.1.1 (2026-12-30)
+
+**Fixed**
+
+- **A file larger than the sandbox's size limit no longer causes an Internal Server Error.** Entering a work with a video over the limit (50 MB unless configured) failed with a server error and left the work's other files, already copied in, waiting to be distributed with your next approval. The form now says which file is too large and keeps what you typed, and nothing from that submit is kept. Edit Record behaves the same way.
+- **`quotas.max_file_bytes` in your configuration now takes effect** for files coming in from the drop folder. It was read by nothing, so raising it changed nothing.
+
 ## 1.1.0 (2026-12-29)
 
 Nothing to do beyond the usual upgrade.

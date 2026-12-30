@@ -35,6 +35,7 @@ from . import inbox as inbox_mod
 from .dir_memo import DirMemo
 from .identity import check_domain
 from .inbox import InboxError
+from .sandbox.quotas import QuotaExceeded
 from .media import probe_duration
 from .promotion.driver import PromotionDriverError
 from .sandbox.worker import WorkerClient
@@ -109,6 +110,12 @@ def _trusted_fileops(sandbox_root, cfg):
     return FileOps(
         Sandbox.open(sandbox_root),
         git_content_extensions=cfgmod.git_content_extensions(cfg or {}),
+        # The configured limits. Nothing passed them until 2026-12-30, so
+        # `quotas.max_file_bytes` in the config changed nothing and every
+        # ingest used the code default; this is the writer drop-folder files
+        # (photos, meshes, videos) arrive through. The confined worker still
+        # uses the defaults: it writes records, not those files.
+        quotas=cfgmod.quotas(cfg) if cfg else None,
     )
 
 
@@ -294,6 +301,18 @@ class Dashboard:
     def close(self) -> None:
         self.worker.close()
         self.audit.close()
+
+
+def _too_large_message(name: str, exc: QuotaExceeded, *, kept: bool = True) -> str:
+    """The quota refusal as a sentence the user can act on."""
+    sizes = ""
+    if getattr(exc, "limit", "") == "max_file_bytes":
+        sizes = (f" ({exc.value / 1_000_000:.1f} MB; the limit is "
+                 f"{exc.ceiling / 1_000_000:.1f} MB)")
+    return (f"{name} is larger than the sandbox accepts{sizes}. Nothing from "
+            "this submit was kept. Make the file smaller, or raise "
+            "quotas.max_file_bytes in the configuration, then submit again."
+            + (" Everything you have typed is kept." if kept else ""))
 
 
 def create_app(
@@ -1840,6 +1859,15 @@ def create_app(
         # reach SOT referencing a mesh that never converged — the hand-placed
         # binary defect, arriving by a new route.
         ingested_paths: list[str] = []
+
+        async def _trash_ingested(paths):
+            fo = _trusted_fileops(sandbox_root, cfg)
+            for path_ in paths:
+                try:
+                    await run_in_threadpool(fo.trash, path_)
+                except (FileNotFoundError, OSError):
+                    pass
+
         if inbox_val is not None:
             # The SAME `file_fields` the collision check used, deliberately: the
             # set that gets ingested and the set that gets checked must be one
@@ -1867,6 +1895,16 @@ def create_app(
                         # sandbox from an earlier entry, which the asset gate
                         # confirms or refuses. Not this step's decision.
                         continue
+                    except QuotaExceeded as exc:
+                        # A file over the sandbox's size limit. It was a 500
+                        # that left the files copied before it staged, to be
+                        # distributed with the next approval (Rick, 2026-12-30:
+                        # a 54 MB video on a Blender work). Undo this submit's
+                        # copies and say which file, in a sentence.
+                        await _trash_ingested(ingested_paths)
+                        return await _render_form(
+                            request, spec, guid=args.get("guid"), values=typed,
+                            status=413, error=_too_large_message(source, exc))
                     if res.get("copied"):
                         ingested_paths.append(res["path"])
                         _rec_ingest(request, res["path"])
@@ -3137,6 +3175,19 @@ def create_app(
                                 dest_name=name,
                             )
                         )
+                    except QuotaExceeded as exc:
+                        # Over the size limit: undo this save's copies and say
+                        # so, as the entry path does (2026-12-30).
+                        fo = _trusted_fileops(sandbox_root, cfg)
+                        for path_ in ingested:
+                            try:
+                                await run_in_threadpool(fo.trash, path_)
+                            except (FileNotFoundError, OSError):
+                                pass
+                        return await _refused({
+                            "code": "too_large",
+                            "message": _too_large_message(
+                                _submitted_for.get(name, name), exc, kept=False)})
                     except InboxError:
                         # Not in the drop folder; the gate will judge a new name.
                         # A replacement cites a file that exists, so no gate would
