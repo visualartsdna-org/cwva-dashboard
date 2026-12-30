@@ -759,3 +759,29 @@ def test_the_shipped_config_says_small():
     base = rson.loads((Path(__file__).parents[2] / "config/base.rson").read_text())
     assert cfgmod.video_reduction(base) == "small"
     assert base["quotas"]["max_file_bytes"] == 52428800
+
+
+# -- Model Viewer Link (Rick, 2026-12-30) --------------------------------------
+
+
+def test_the_model_viewer_link_lists_3d_works_and_composes_the_address(client):
+    c, qa = client
+    html = c.get("/rdf/digital").text
+    guid, r = _submit(c, html, image3d="model.glb", background="work:bg1")
+    assert r.status_code == 200
+    page = c.get("/tools/model-viewer").text
+    iri = f"{TEST_DOMAIN}/work/{guid}"
+    assert f'<option value="{iri}">Tensegrity' in page
+    shown = c.get("/tools/model-viewer", params={"work": iri}).text
+    assert f'value="{TEST_DOMAIN}/modelviewer?work=work:{guid}"' in shown
+
+
+def test_the_model_viewer_link_refuses_a_work_not_on_its_list(client):
+    c, _qa = client
+    r = c.get("/tools/model-viewer", params={"work": "http://elsewhere.org/work/x"})
+    assert "not one of this collection" in r.text and "modelviewer?work" not in r.text
+
+
+def test_the_hub_has_the_model_viewer_card(client):
+    c, _qa = client
+    assert 'href="tools/model-viewer"' in c.get("/").text

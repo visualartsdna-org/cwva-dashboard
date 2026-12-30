@@ -34,6 +34,7 @@ The servers that publish the collection, each on its own card, with **Status**, 
 - **SPARQL** queries everything in the sandbox, drafts and provenance included, without changing anything.
 - **Print Registry** lists one artist profile's works, with image, QR code, year and description, ready to print.
 - **Storage Report** lists the works in a storage arrangement by their storage number (Disposition Identifier), with a thumbnail of each: the list to take to the boxes.
+- **Model Viewer Link** gives the address of a work's 3D viewer on your collection's site, to put on your website: choose a work that has a 3D model and copy the link.
 - **Generate Certificate** makes a printable Certificate of Authenticity for a work from its record.
 
 ## Files

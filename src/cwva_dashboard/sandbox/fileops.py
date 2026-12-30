@@ -258,6 +258,15 @@ class FileOps:
         self._emit("copy", {"src": src, "dst": dst}, "ok")
         return self._rel(d)
 
+    def keep_in_attic(self, userpath: str) -> str | None:
+        """Copy a managed binary's bytes into the attic, keyed by its sha, so an
+        episode discard can bring it back after it is trashed. None if it is
+        not pointer-managed or absent."""
+        target = self._sb.resolve(userpath)
+        if not target.exists() or not self._pointers.is_managed(userpath):
+            return None
+        return self._pointers.attic_store(target)
+
     def trash(self, userpath: str) -> str:
         """Soft delete: move the target into the in-sandbox trash. Nothing is
         ever hard-deleted by an agent op (CE_DESIGN §2.3)."""

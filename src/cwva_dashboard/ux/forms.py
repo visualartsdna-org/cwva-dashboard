@@ -1099,6 +1099,7 @@ def render_review_page(
     annotated: list | None = None,
     branded: list | None = None,
     reduced: list | None = None,
+    uncited: list | None = None,
     disposition: Mapping[str, Any] | None = None,
     tags: Mapping[str, Any] | None = None,
     annotation: Mapping[str, Any] | None = None,
@@ -1183,6 +1184,14 @@ def render_review_page(
             f"{before / 1_000_000:.1f} MB &rarr; {after / 1_000_000:.1f} MB. "
             '<span class="note">The drop folder keeps the original.</span></li>'
         )
+    # A file this save stopped citing (2026-12-30).
+    for name, trashed, why in (uncited or []):
+        did.append(
+            f'<li>no longer cited: <span class="mono">{_esc(name)}</span> &mdash; '
+            + ("removed, since it was " + _esc(why) + ". "
+               '<span class="note">Discard changes brings it back.</span>'
+               if trashed else "kept: " + _esc(why) + ".")
+            + "</li>")
     for name, signature in (branded or []):
         if signature:
             did.append(
@@ -1858,6 +1867,43 @@ def _drafts_shell(body: str) -> str:
 <span class="sub">written here, not distributed</span>
 <span style="margin-left:auto"><a href="/">&larr; dashboard</a></span></header>
 <main>{body}</main></body></html>"""
+
+
+def render_model_viewer_page(*, works: list, chosen: str = "", url: str = "",
+                             error: str = "") -> str:
+    """Model Viewer Link (Rick, 2026-12-30): pick a work, get the address of
+    its 3D viewer on the collection's site, to paste into a web page. Works
+    with a 3D model only, newest first, by title."""
+    err = f'<div class="err">{_esc(error)}</div>' if error else ""
+    opts = "".join(
+        f'<option value="{_esc(w["iri"])}"{" selected" if w["iri"] == chosen else ""}>'
+        f'{_esc(w["label"])}{(" (" + _esc(w["date"]) + ")") if w.get("date") else ""}</option>'
+        for w in works)
+    picker = (
+        '<form method="get" action="/tools/model-viewer"><div class="card">'
+        '<label for="work">Work</label> '
+        f'<select id="work" name="work" onchange="this.form.submit()">'
+        f'<option value="">&mdash; choose a work &mdash;</option>{opts}</select> '
+        '<button type="submit">Show link</button>'
+        '<div class="note">Works that have a 3D model, newest first.</div>'
+        '</div></form>') if works else (
+        '<div class="card">No work in the collection has a 3D model yet.</div>')
+    shown = ""
+    if url:
+        shown = (
+            '<div class="card"><h2 style="margin-top:0;font-size:1rem">Viewer link</h2>'
+            f'<input id="url" class="mono" readonly value="{_esc(url)}" '
+            'style="width:100%" onclick="this.select()"> '
+            '<button type="button" onclick="navigator.clipboard.writeText('
+            "document.getElementById('url').value);this.textContent='Copied'\">Copy</button> "
+            f'<a href="{_esc(url)}" target="_blank" rel="noopener">Open &rarr;</a></div>')
+    return f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>Model Viewer Link</title>
+<style>{_STYLE}</style></head><body>
+<header><h1>Model Viewer Link</h1>
+<span class="sub">the address of a work's 3D viewer, for your website</span>
+<span style="margin-left:auto"><a href="/#tools">&larr; dashboard</a></span></header>
+<main>{err}{picker}{shown}</main></body></html>"""
 
 
 def render_site_page(*, runs: list | None = None, sites: list | None = None,

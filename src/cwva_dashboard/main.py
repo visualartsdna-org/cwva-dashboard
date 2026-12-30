@@ -303,6 +303,27 @@ class Dashboard:
         self.audit.close()
 
 
+def _cited_files(text: str, bases: dict) -> set:
+    """(folder, file name) for every file a record's Turtle cites under one of
+    ``bases`` (base URL -> folder), as a plain IRI or a node's contentUrl."""
+    from rdflib import Graph as _G
+    from rdflib import URIRef as _U
+    try:
+        g = _G().parse(data=text, format="turtle")
+    except Exception:
+        return set()
+    out = set()
+    for o in g.objects():
+        if not isinstance(o, _U):
+            continue
+        for base, folder in bases.items():
+            if base and str(o).startswith(base):
+                name = str(o)[len(base):]
+                if name and "/" not in name:
+                    out.add((folder.strip("/"), name))
+    return out
+
+
 def _too_large_message(name: str, exc: QuotaExceeded, *, kept: bool = True) -> str:
     """The quota refusal as a sentence the user can act on."""
     sizes = ""
@@ -434,6 +455,45 @@ def create_app(
     def _reduced_row(name, res):
         return (name, res.get("original_bytes", 0), res.get("bytes", 0),
                 VIDEO_REDUCTIONS[video_reduction_val][1])
+
+    async def _release_uncited(request, before: set, after: set, subject: str) -> list:
+        """A file an Edit Record save stopped citing (Rick, 2026-12-30: a PNG
+        swapped for a JPG under another name stayed staged, citing nothing, and
+        would have been distributed). Trashed when it was NEVER distributed and
+        no other record cites it, kept in the attic first so Discard changes
+        brings it back; otherwise left where it is and reported, because
+        removing a distributed file is a deletion the user approves on its own.
+        Returns (name, trashed, why) rows for the review."""
+        rows = []
+        gone = sorted(before - after)
+        if not gone:
+            return rows
+        drv = getattr(request.app.state, "promotion_driver", None)
+        try:
+            uncommitted = set(drv.qa.uncommitted_paths()) if drv is not None else None
+        except Exception:
+            uncommitted = None
+        fo = _trusted_fileops(sandbox_root, cfg)
+        for folder, name in gone:
+            rel = f"{folder}/{name}"
+            got = await run_in_threadpool(
+                request.app.state.dash.dispatch, "record.check_uniqueness",
+                {"files": [_url_base_for(folder) + name], "exclude_subject": subject})
+            res = (got.get("result") or {}) if got.get("ok") else {"files_taken": ["?"]}
+            if res.get("files_taken"):
+                rows.append((name, False, "another record still cites it"))
+                continue
+            if uncommitted is None or not ({rel, rel + ".ptr"} & uncommitted):
+                rows.append((name, False, "already distributed; it stays in the "
+                             "collection until you remove it"))
+                continue
+            try:
+                await run_in_threadpool(fo.keep_in_attic, rel)
+                await run_in_threadpool(fo.trash, rel)
+                rows.append((name, True, "never distributed and cited by nothing"))
+            except (FileNotFoundError, OSError):
+                pass
+        return rows
     ttl_load_val = ttl_load if ttl_load is not None else (cfgmod.ttl_load(cfg) if cfg else None)
 
     _sb = Path(sandbox_root)
@@ -2740,6 +2800,50 @@ def create_app(
             error="" if got.get("ok") else (got.get("error") or {}).get("message", "failed"),
             instance=(request.app.state.environment or {}).get("label", "")), headers={NO_BANNER: "1"})
 
+    # -- Model Viewer Link (Rick, 2026-12-30) ----------------------------
+    _MODEL_WORKS = """
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX schema: <https://schema.org/>
+PREFIX vad: <http://visualartsdna.org/model/>
+SELECT DISTINCT ?work ?label ?date WHERE {
+  ?work vad:image3d ?model ; rdfs:label ?label .
+  OPTIONAL { ?work schema:datePublished ?date }
+} ORDER BY DESC(?date) ?label"""
+
+    @app.get("/tools/model-viewer", response_class=HTMLResponse)
+    async def model_viewer_link(request: Request, work: str = "") -> HTMLResponse:
+        """A work's 3D viewer address on the collection's site: the form Rick
+        puts on his website, `<domain>/modelviewer?work=work:<guid>`. Read-only,
+        through the registry (law 10). The work is chosen from the list and
+        matched by its WHOLE IRI (law 13); an IRI outside this collection's
+        work namespace is refused rather than shortened."""
+        from .ux.forms import render_model_viewer_page
+
+        got = await run_in_threadpool(
+            request.app.state.dash.dispatch, "rdf.sparql_store", {"query": _MODEL_WORKS})
+        res = (got.get("result") or {}) if got.get("ok") else {}
+        names = res.get("vars") or []
+        rows = [{k: (c or {}).get("v") for k, c in zip(names, row)}
+                for row in (res.get("rows") or [])]
+        works, seen = [], set()
+        for r in rows:
+            iri = str(r.get("work") or "")
+            if iri and iri not in seen:
+                seen.add(iri)
+                works.append({"iri": iri, "label": str(r.get("label", "")),
+                              "date": str(r.get("date") or "")[:10]})
+        error = "" if got.get("ok") else (got.get("error") or {}).get("message", "query failed")
+        url = ""
+        if work:
+            ns = str(work_namespace(domain_val))
+            if work not in seen or not work.startswith(ns):
+                error = "That work is not one of this collection's works with a 3D model."
+            else:
+                url = (f"{domain_val.rstrip('/')}/modelviewer?work="
+                       f"work:{work[len(ns):]}")
+        return HTMLResponse(render_model_viewer_page(
+            works=works, chosen=work, url=url, error=error))
+
     # -- SPARQL browser (#17) ---------------------------------------------
     @app.get("/sparql", response_class=HTMLResponse)
     async def sparql_page(request: Request, query: str = "",
@@ -3272,6 +3376,13 @@ def create_app(
                 got_d["duration"] = probed
                 got_d.setdefault("durations", {})[name] = probed
 
+        _bases = {image_base_val: layout.dir("image"), docs_base_val: layout.dir("document")}
+        try:
+            cited_before = _cited_files(
+                _trusted_fileops(sandbox_root, cfg).read_text(path), _bases)
+        except Exception:
+            cited_before = set()
+
         got = await run_in_threadpool(
             request.app.state.dash.dispatch,
             "record.write_instance",
@@ -3281,6 +3392,10 @@ def create_app(
             return await _refused(got.get("error") or {})
 
         result = got["result"] or {}
+        uncited = await _release_uncited(
+            request, cited_before,
+            _cited_files(_trusted_fileops(sandbox_root, cfg).read_text(path), _bases),
+            str((current.get("result") or {}).get("subject_uri") or ""))
 
         # The record cites `vad:qrcode`; the file has to be there. Entry
         # generates it on submit, and an edit that rewrites a record whose QR is
@@ -3350,7 +3465,8 @@ def create_app(
             render_review_page(
                 preview=preview,
                 created=[result.get("path")] if result.get("path") else [],
-                warning=warning.strip(), branded=branded, reduced=reduced, annotated=annotated,
+                warning=warning.strip(), branded=branded, reduced=reduced,
+                uncited=uncited, annotated=annotated,
                 back={"href": f"/edit/open?path={path}&kind={group}",
                       "label": "Back to the record"},
             )

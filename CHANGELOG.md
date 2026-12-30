@@ -2,6 +2,20 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.3.0 (2026-12-30)
+
+**Added**
+
+- **Model Viewer Link**, under Tools: choose a work that has a 3D model (newest first, by title) and get the address of its 3D viewer on your collection's site, such as `http://visualartsdna.org/modelviewer?work=work:…`, to copy onto your website.
+
+**Fixed**
+
+- **A file swapped out in Edit Record is no longer left behind to be distributed.** Choosing a file with a different name made the record cite the new one and left the old one in the sandbox, citing nothing, to go out with your next distribution. Now, when a save stops citing a file:
+  - a file never distributed and cited by no other record is removed, and Discard changes brings it back;
+  - a file already distributed, or still cited by another record, is kept.
+
+  The review says which happened to each file.
+
 ## 1.2.0 (2026-12-30)
 
 If you have ffmpeg, videos you enter from now on are made smaller as they come in. To keep them as they are, set `video.reduce_on_ingest` to `"none"`.
