@@ -163,3 +163,15 @@ def test_a_deployment_with_no_sites_is_offered_no_branding():
     names = [t.name for t in build_image_tools("example.org")]
 
     assert "image.brand" not in names
+
+
+
+def test_a_warm_dark_corner_gets_WHITE_not_dark_grey():
+    """American Trias 1790 (Rick, 2026-12-31): a brown corner, red high but dark
+    overall, read as light under the Groovy's red-channel test and was stamped
+    dark grey, nearly invisible. By brightness it is dark, so the ink is white."""
+    jpeg, meta = brand_bytes(_png(colour=(150, 70, 20)), "x.art")
+    assert meta["colour"] == "white"
+    jpeg, meta = brand_bytes(_png(colour=(240, 235, 225)), "x.art")
+    assert meta["colour"] == "black"
+

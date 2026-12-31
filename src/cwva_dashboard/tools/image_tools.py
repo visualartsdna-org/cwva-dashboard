@@ -166,8 +166,15 @@ _SIG_Y = 0.98       # hproportion — the BASELINE, not the top (Java drawString
 _SIG_DIVISOR = 1028  # size = max(h, w) / 1028 * 8 …
 _SIG_SCALE = 8
 _SIG_MIN, _SIG_MAX = 10, 35  # … clamped
-_LIGHT = (192, 192, 192)  # java.awt.Color.lightGray
-_DARK = (64, 64, 64)      # java.awt.Color.darkGray
+# WHITE or BLACK, whichever reads better against the corner (Rick,
+# 2026-12-31). The Groovy drew lightGray or darkGray, though its own comment
+# says "pick black or white appropriately"; and it chose by the RED channel, so
+# a warm brown corner (brightness 83 of 255) read as light and got dark grey
+# at 1.4:1 contrast, nearly invisible, on American Trias 1790. Placement, size
+# and font are still the Groovy's; only the colour and the test changed, for
+# images branded from now on.
+_LIGHT = (255, 255, 255)
+_DARK = (0, 0, 0)
 
 # Arial is the Groovy's font and is present on Windows, which CE also targets.
 # Elsewhere it is not: this machine has DejaVu and Ubuntu only. Metric-compatible
@@ -207,24 +214,41 @@ def _load_font(size: int, candidates=FONT_CANDIDATES):
     )
 
 
-def _corner_is_dark(img, hprop: float = _SIG_Y, wprop: float = _SIG_X) -> bool:
-    """ImageMgt2.detectPixValue, faithfully.
+def _linear(v: int) -> float:
+    c = v / 255
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
-    It votes over the corner the signature sits in: +1 for each pixel whose
-    packed RGB is below 0x800000, -1 otherwise, dark wins on a positive sum.
-    That threshold is really "is the RED channel under 128" — a crude test, but
-    it is the one that chose the colour on every image already published, so
-    reproducing it matters more than improving it.
+
+def _luminance(rgb) -> float:
+    """WCAG relative luminance of an sRGB colour, 0..1."""
+    r, g, b = rgb[:3]
+    return 0.2126 * _linear(r) + 0.7152 * _linear(g) + 0.0722 * _linear(b)
+
+
+def _contrast(a: float, b: float) -> float:
+    hi, lo = max(a, b), min(a, b)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _corner_is_dark(img, box) -> bool:
+    """Does WHITE read better than BLACK over ``box``, where the text goes?
+
+    The average relative luminance of the box, compared by contrast ratio with
+    each ink: the one with the higher ratio wins. The box is the text's own
+    bounding box, so the test looks at the pixels the letters sit on.
     """
+    x0, y0, x1, y1 = (int(v) for v in box)
     w, h = img.size
-    x0, y0 = int(w * wprop), int(h * hprop)
-    votes = 0
+    x0, y0 = max(0, x0), max(0, y0)
+    x1, y1 = min(w, max(x1, x0 + 1)), min(h, max(y1, y0 + 1))
     px = img.load()
-    for x in range(x0, w):
-        for y in range(y0, h):
-            r, g, b = px[x, y][:3]
-            votes += 1 if ((r << 16) | (g << 8) | b) < 0x800000 else -1
-    return votes > 0
+    total, n = 0.0, 0
+    for x in range(x0, x1):
+        for y in range(y0, y1):
+            total += _luminance(px[x, y])
+            n += 1
+    mean = total / n if n else 1.0
+    return _contrast(1.0, mean) > _contrast(0.0, mean)
 
 
 def brand_bytes(data: bytes, signature: str, *, candidates=FONT_CANDIDATES) -> tuple:
@@ -247,14 +271,14 @@ def brand_bytes(data: bytes, signature: str, *, candidates=FONT_CANDIDATES) -> t
     w, h = img.size
     size = max(_SIG_MIN, min(_SIG_MAX, int(max(h, w) / _SIG_DIVISOR * _SIG_SCALE)))
     font, font_path = _load_font(size, candidates)
-    dark = _corner_is_dark(img)
-
     draw = ImageDraw.Draw(img)
+    at = (w * _SIG_X, h * _SIG_Y)
+    dark = _corner_is_dark(img, draw.textbbox(at, signature, font=font, anchor="ls"))
+
     # anchor="ls": left edge, BASELINE — Java's drawString(x, y) places the
     # baseline at y, and Pillow's default anchor is the top of the ascender, so
     # without this the text sits a line lower than every existing stamp.
-    draw.text((w * _SIG_X, h * _SIG_Y), signature, font=font,
-              fill=_LIGHT if dark else _DARK, anchor="ls")
+    draw.text(at, signature, font=font, fill=_LIGHT if dark else _DARK, anchor="ls")
 
     # The Groovy always wrote JPEG because it also renamed the file to
     # `camelCase(title).jpg`. Here the name already exists and a record already
@@ -267,7 +291,7 @@ def brand_bytes(data: bytes, signature: str, *, candidates=FONT_CANDIDATES) -> t
     img.save(buf, format=fmt, **({"quality": 95} if fmt == "JPEG" else {}))
     return buf.getvalue(), {
         "signature": signature, "font_size": size, "font": font_path,
-        "colour": "light" if dark else "dark", "size": [w, h], "format": fmt,
+        "colour": "white" if dark else "black", "size": [w, h], "format": fmt,
     }
 
 

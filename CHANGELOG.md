@@ -2,6 +2,12 @@
 
 What each version changes, and anything to do when upgrading. How to upgrade: the end of [Troubleshooting and upgrading](docs/about/troubleshooting.md#upgrading).
 
+## 1.3.1 (2026-12-31)
+
+**Fixed**
+
+- **The brand is drawn in white or black, whichever reads better against the corner.** It was light or dark grey, chosen by the corner's red channel alone, so a warm brown corner that was dark overall got dark grey and the brand was nearly invisible. The colour is now chosen by the brightness of the pixels the text sits on. Images already branded keep their stamps; to re-brand one, pick its original from the drop folder again in Edit Record.
+
 ## 1.3.0 (2026-12-30)
 
 **Added**
